@@ -1,0 +1,47 @@
+{
+  "name": "synccam",
+  "productName": "SyncCam",
+  "version": "1.0.0",
+  "description": "Imports and organizes photos, RAW files and videos the moment you connect your camera or an external SSD.",
+  "author": "CEK32",
+  "license": "SEE LICENSE IN LICENSE",
+  "private": true,
+  "main": "src/main/main.js",
+  "scripts": {
+    "start": "electron .",
+    "test": "node --test",
+    "dist": "electron-builder --win nsis --publish never"
+  },
+  "build": {
+    "appId": "com.cek32.synccam",
+    "files": [
+      "src/**/*",
+      "build/icon.png",
+      "build/tray.png",
+      "package.json",
+      "LICENSE"
+    ],
+    "asarUnpack": [
+      "**/node_modules/exiftool-vendored.exe/**"
+    ],
+    "directories": {
+      "output": "dist"
+    },
+    "win": {
+      "target": "nsis",
+      "icon": "build/icon.ico"
+    },
+    "nsis": {
+      "oneClick": true,
+      "perMachine": false,
+      "artifactName": "SyncCam-Setup-${version}.${ext}"
+    }
+  },
+  "dependencies": {
+    "exiftool-vendored": "^39.6.0"
+  },
+  "devDependencies": {
+    "electron": "^45.8.2",
+    "electron-builder": "^26.18.0"
+  }
+}

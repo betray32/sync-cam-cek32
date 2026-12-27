@@ -1,0 +1,15 @@
+name: Bug report
+description: Something does not work as expected
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes: { label: What happened?, description: What you did, what you expected and what happened instead. }
+    validations: { required: true }
+  - type: input
+    id: device
+    attributes: { label: Camera or drive, placeholder: "Sony a7 IV, two SD cards, USB mode Mass Storage" }
+  - type: input
+    id: version
+    attributes: { label: SyncCam and Windows version, description: The SyncCam version is at the bottom of Settings. }
+    validations: { required: true }

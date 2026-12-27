@@ -1,0 +1,40 @@
+SyncCam License
+Copyright (c) 2026 CEK32. All rights reserved.
+
+SyncCam, including its source code, design, texts, name, logo and fox mascot
+(the "Software"), is proprietary. Its source code is published only so that it
+can be read. It is not open source.
+
+1. What you may do
+   a. View the source code in this repository.
+   b. Install and run, for your own use, unmodified copies of SyncCam that the
+      copyright holder distributes.
+   c. Report bugs and suggest ideas through this repository's issues.
+
+2. What you may not do without prior written permission
+   a. Copy, reproduce, modify, translate or adapt the Software, in whole or in
+      part, or create derivative works from it.
+   b. Distribute, publish, sublicense, rent, sell or host the Software or any
+      modified version of it.
+   c. Reuse any part of the source code or design in another product or project.
+   d. Use the SyncCam name, logo or mascot.
+
+   Rights that GitHub's Terms of Service grant to its users for public
+   repositories, such as viewing and forking within GitHub, are not affected.
+   They do not include any further right to use the Software.
+
+3. Feedback
+   If you send a bug report or suggestion, the copyright holder may use it to
+   improve the Software without owing you compensation.
+
+4. Third-party components
+   Electron, ExifTool, exiftool-vendored and the bundled fonts belong to their
+   authors and are covered by their own licenses.
+
+5. No warranty
+   THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+   IMPLIED. TO THE EXTENT PERMITTED BY LAW, THE COPYRIGHT HOLDER IS NOT LIABLE
+   FOR ANY CLAIM, LOSS OF DATA OR OTHER DAMAGE ARISING FROM THE SOFTWARE OR ITS
+   USE.
+
+Any breach of these terms ends the permissions granted above.
