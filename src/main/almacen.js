@@ -62,6 +62,12 @@ class Almacen {
     this.guardarHistorial();
   }
   static clave(a) { return `${a.nombre}|${a.tamano}|${Math.floor(a.fecha / 2000)}`; }
+  // La importación más reciente que contiene copias de estos archivos: ahí quedaron.
+  anterior(lista) {
+    const rutas = lista.map((a) => this.copiados.get(Almacen.clave(a))).filter((r) => r && r !== MARCADO);
+    const i = rutas.length && this.importaciones.find((x) => x.carpetas?.some((c) => rutas.some((r) => r.startsWith(c + path.sep))));
+    return i ? { id: i.id, fecha: i.fecha, carpetas: i.carpetas } : null;
+  }
   // Cuenta como importado si la copia sigue ahí, o si su disco no está conectado.
   async importado(a) {
     const destino = this.copiados.get(Almacen.clave(a));

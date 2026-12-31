@@ -50,3 +50,13 @@ test('cada estilo de carpetas importa todo en su lugar', async (t) => {
     for (const f of espera[e.id]) assert.ok(fs.existsSync(path.join(r.carpetas[0], f)), `${e.id}: ${f}`);
   }
 });
+test('al volver a conectar se sabe qué se copió y en qué carpeta quedó', async (t) => {
+  const k = await caso(t), { Almacen } = require('../src/main/almacen');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sc-a-')); t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const uno = new Almacen(dir), r = await importar({ ...k, almacen: uno, archivos: k.archivos.slice(0, 2) });
+  uno.importaciones.unshift({ id: 'i1', ...r }); uno.importaciones.unshift({ id: 'otra', fecha: 1, carpetas: [path.join(dir, 'otra')] }); uno.guardarHistorial();
+  const otro = new Almacen(dir); // como al abrir la app otro día
+  assert.deepEqual(await Promise.all(k.archivos.map((a) => otro.importado(a))), [true, true, false]);
+  assert.equal(otro.anterior(k.archivos).id, 'i1'); assert.equal(otro.anterior(k.archivos.slice(2)), null);
+  otro.marcar(k.archivos.slice(2), true); assert.equal(otro.anterior(k.archivos.slice(2)), null);
+});

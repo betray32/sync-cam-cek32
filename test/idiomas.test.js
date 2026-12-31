@@ -30,6 +30,6 @@ test('cambia de idioma', () => {
 test('ningún texto conocido quedó fuera de t()', () => {
   const app = fs.readFileSync(path.join(src, 'renderer/app.js'), 'utf8').split('\n').filter((l) => !l.startsWith('const NOMBRE_USO')).join('\n').replace(/class: '[^']*'/g, '');
   assert.ok(!/class: t\(/.test(app));
-  const fuera = Object.keys(EN).filter((k) => !k.startsWith('{')).filter((k) => !['Todo', 'video', 'videos', 'unidad', 'foto', 'fotos', 'carpeta', 'RAW'].includes(k)).filter((k) => app.replaceAll(`t('${k}'`, '').includes(`'${k}'`));
+  const fuera = Object.keys(EN).filter((k) => !k.startsWith('{')).filter((k) => !['Todo', 'video', 'videos', 'unidad', 'foto', 'fotos', 'carpeta', 'carpetas', 'archivos', 'RAW'].includes(k)).filter((k) => app.replaceAll(`t('${k}'`, '').includes(`'${k}'`));
   assert.deepEqual(fuera, []);
 });

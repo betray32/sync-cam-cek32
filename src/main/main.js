@@ -142,7 +142,7 @@ function iniciar() {
       if (!ventana?.isFocused() && !r.cancelado) {
         avisar(r.errores.length ? t('La importación terminó con problemas') : t('Importación lista'), t('{0} archivos copiados desde {1}.', r.copiados, f.nombre), () => mostrar(id));
       }
-      enviar('fin', { fuente: id, ...r, importados: lista.filter((a) => a.importado).map((a) => a.id) });
+      enviar('fin', { fuente: id, anterior: almacen.anterior(lista.filter((a) => a.importado)), ...r, importados: lista.filter((a) => a.importado).map((a) => a.id) });
       return r;
     } catch (e) {
       enviar('progreso', null); // sin esto el panel quedaría esperando para siempre
@@ -245,7 +245,7 @@ function iniciar() {
     h('ajustarDispositivo', (id, c) => {
       recordar(id, { ...('alias' in c && { alias: String(c.alias).trim().slice(0, 60) }), ...('auto' in c && { auto: !!c.auto }) });
     });
-    h('escanear', async (id) => { const r = await leerFuente(id); return { archivos: r.lista.map(publico), tarjetas: r.tarjetas }; });
+    h('escanear', async (id) => { const r = await leerFuente(id); return { archivos: r.lista.map(publico), tarjetas: r.tarjetas, anterior: almacen.anterior(r.lista.filter((a) => a.importado)) }; });
     h('datos', async (id) => {
       const a = archivos.get(id);
       const m = await minis.datos(await local(a));

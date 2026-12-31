@@ -55,7 +55,7 @@ const ATAJOS = [
   { g: 'equipo', k: 'Mod+O', n: 'Abrir una carpeta', si: () => !V, f: () => agregar() },
   { g: 'equipo', k: 'Mod+H', mac: 'Mod+Y', n: 'Importaciones', si: () => !V, f: () => ir('historial') },
   { g: 'equipo', k: 'Mod+,', n: 'Ajustes', si: () => !V, f: () => ir('ajustes') },
-  { g: 'equipo', k: 'F1', n: 'Mapa de atajos', si: () => !V, f: () => { ir('ajustes'); $('#atajos').scrollIntoView({ block: 'start' }); } },
+  { g: 'equipo', k: 'F1', n: 'Mapa de atajos', si: () => !V, f: () => irAjustes('atajos') },
   { g: 'equipo', k: 'Escape', n: 'Cerrar o volver', si: () => V || S.vista !== 'fuente', f: () => { if (V) cerrarVisor(); else ir('fuente'); } },
 ];
 const teclaDe = (a) => (MAC() && a.mac) || a.k;

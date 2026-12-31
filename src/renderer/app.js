@@ -111,6 +111,7 @@ async function extraer(f) {
       : t('El sistema aún está usando {0}. Cierra las ventanas y programas que lo tengan abierto e inténtalo otra vez.', f.nombre));
 }
 function ir(vista) { S.vista = vista; pintar(); }
+function irAjustes(pestana, fino) { S.pestana = pestana; if (fino) S.fino = true; ir('ajustes'); if (fino) $('#fino').scrollIntoView({ block: 'start' }); }
 const MAC = () => E?.so === 'darwin';
 const SEP = () => (MAC() ? '/' : '\\');
 
@@ -201,9 +202,20 @@ function pintarCentro() {
         h('label', { class: 'casilla' }, h('input', { type: 'checkbox', checked: S.nuevas, onchange: (e) => { S.nuevas = e.target.checked; pintar(); } }), t('Solo sin importar')),
         h('label', { class: 'casilla empuja', title: t('Tamaño de las miniaturas') }, icono('foto', 16), h('input', { type: 'range', min: 110, max: 340, value: E.ajustes.tamano, 'aria-label': t('Tamaño de las miniaturas'),
           oninput: (e) => { E.ajustes.tamano = Number(e.target.value); acomodar(); }, onchange: (e) => ajustar({ tamano: Number(e.target.value) }) })))),
-    rej);
+    ...[avisoCopiado(d)].filter(Boolean), rej);
   llenarRejilla(rej, vis);
   if (mismo) rej.scrollTop = arriba;
+}
+// Al volver a conectar una cámara: qué ya se copió, dónde quedó y qué falta.
+function avisoCopiado(d) {
+  const nuevos = d.archivos.filter((a) => !a.importado).length, ya = d.archivos.length - nuevos;
+  if (!ya || S.progreso || S.fin) return null;
+  const c = d.anterior, donde = c && (c.carpetas.length > 1 ? cuantos(c.carpetas.length, t('carpeta'), t('carpetas')) : c.carpetas[0]);
+  return h('div', { class: 'copiado', role: 'status', 'data-listo': !nuevos }, icono(nuevos ? 'bajar' : 'ok', 22),
+    h('div', {}, h('b', {}, nuevos ? t('{0} sin copiar', cuantos(nuevos, t('archivo'), t('archivos'))) : t('Ya copiaste todo lo de este dispositivo')),
+      h('p', { class: 'corta', title: c?.carpetas.join('\n') }, `${nuevos ? t('Los otros {0} ya los copiaste.', num(ya)) : `${cuantos(ya, t('archivo'), t('archivos'))}.`}${c ? ` ${t('Última copia: {0}, en {1}', new Date(c.fecha).toLocaleDateString(I.region(), { day: 'numeric', month: 'short' }), donde)}` : ''}`)),
+    nuevos > 0 && h('button', { class: 'boton', 'aria-pressed': String(S.nuevas), onclick: () => { S.nuevas = !S.nuevas; pintar(); } }, S.nuevas ? t('Ver todo') : t('Ver solo lo nuevo')),
+    c && h('button', { class: 'boton', onclick: () => intentar('abrirImportacion', c.id) }, icono('carpeta', 18), t('Abrir carpeta')));
 }
 const textoMarcados = (n) => (n ? cuantos(n, t('seleccionado'), t('seleccionados')) : t('Seleccionar todo'));
 
@@ -281,7 +293,6 @@ function marcar(l, si) {
 /* ---------- Destino ---------- */
 const mismaUnidad = (r, l) => !!r && (MAC() ? (l === '/' ? !r.startsWith('/Volumes/') : r === l || r.startsWith(l + '/')) : r.slice(0, 2).toUpperCase() === l.toUpperCase());
 const rutaUnidad = (u) => (u.letra.toUpperCase() === E.sistema ? E.imagenes : u.raiz);
-const nombreUnidad = (u) => (MAC() ? u.nombre : nombreUnidad(u));
 const deCamara = () => E.fuentes.filter((f) => f.clase === 'camara' && !f.propia).flatMap((f) => f.letras);
 function contexto(f) { return { fecha: Date.now(), dispositivo: f?.nombre || 'Camara', modelo: f?.modelo || f?.nombre || 'Camara', evento: S.evento }; }
 
@@ -300,8 +311,8 @@ function pintarDestino() {
   const especial = A.raiz && !(elegida && rutaUnidad(elegida).toLowerCase() === A.raiz.toLowerCase());
   const fmt = N.FORMATOS.some((x) => x.plantilla === A.formato);
   const corta = A.raiz && (/^\/Volumes\/[^/]+/.exec(A.raiz)?.[0] || A.raiz.slice(0, 2));
-  const falta = !A.raiz ? t('Elige una unidad de destino.') : propias.some((l) => mismaUnidad(A.raiz, l)) ? t('{0} es parte de la cámara. Elige otra unidad.', corta) : !elegida && /^([a-z]:|\/Volumes)/i.test(A.raiz) ? t('La unidad {0} no está conectada.', corta) : elegida && elegida.libre < total ? t('Faltan {0} libres en {1}', peso(total - elegida.libre), elegida.letra) : !l.length ? t('Selecciona al menos un archivo.') : null;
-  z.falta = falta;
+  const falta = !A.raiz ? t('Elige una unidad de destino.') : propias.some((l) => mismaUnidad(A.raiz, l)) ? t('{0} es parte de la cámara. Elige otra unidad.', corta) : !elegida && /^([a-z]:|\/Volumes)/i.test(A.raiz) ? t('La unidad {0} no está conectada.', corta) : elegida && elegida.libre < total ? t('Faltan {0} libres en {1}', peso(total - elegida.libre), elegida.letra) : A.respaldo && A.respaldo.toLowerCase() === A.raiz.toLowerCase() ? t('La segunda copia debe ir a una carpeta distinta del destino.') : !l.length ? d.archivos.every((a) => a.importado) ? t('No hay nada nuevo. Selecciona algo si quieres copiarlo otra vez.') : t('Selecciona al menos un archivo.') : null;
+  z.falta = falta; z.vacia = !l.length;
   z.replaceChildren(
     h('div', { class: 'cuerpo' },
       h('h2', {}, t('Copiar al computador')),
@@ -312,11 +323,11 @@ function pintarDestino() {
       especial && h('p', { class: 'suave corta', style: 'padding:6px 10px 0', title: A.raiz }, A.raiz),
       h('button', { class: 'boton texto', id: 'otra', onclick: async () => { const r = await intentar('elegirCarpeta', t('Elige la carpeta de destino')); if (r) ajustar({ raiz: r }); } }, icono('carpeta', 18), t('Elegir otra carpeta'))),
       h('section', { class: 'campos' },
-        h('label', {}, h('span', {}, t('Nombre de la carpeta')), h('select', { class: 'campo', id: 'formato', onchange: (e) => (e.target.value ? ajustar({ formato: e.target.value }) : ir('ajustes')) },
+        h('label', {}, h('span', {}, t('Nombre de la carpeta')), h('select', { class: 'campo', id: 'formato', onchange: (e) => (e.target.value ? ajustar({ formato: e.target.value }) : irAjustes('carpetas', true)) },
           N.FORMATOS.map((x) => h('option', { value: x.plantilla, selected: x.plantilla === A.formato }, x.id === 'album' ? t('Un nombre que elijas') : N.carpeta(x.plantilla, contexto(f)).join(SEP()))),
           !fmt && h('option', { value: A.formato, selected: true }, N.carpeta(A.formato, contexto(f)).join(SEP())), h('option', { value: '' }, t('Crear otro formato…')))),
         /\{event[o]?\}/.test(A.formato + A.nombreArchivo) && h('label', {}, h('span', {}, A.formato === '{evento}' ? t('Nombre del álbum') : t('Evento')), h('input', { class: 'campo', id: 'evento', value: S.evento, maxlength: 80, placeholder: t('Ej.: Cumpleaños en la playa'), oninput: (e) => { S.evento = e.target.value; pintarDestino(); } })),
-        h('label', {}, h('span', {}, t('Orden por dentro')), h('select', { class: 'campo', id: 'dentro', onchange: (e) => { const o = N.ORDENES.find((x) => x.id === e.target.value); if (o) ajustar({ subVideos: o.subVideos, subImg: o.subImg, subRaw: o.subRaw }); else ir('ajustes'); } },
+        h('label', {}, h('span', {}, t('Orden por dentro')), h('select', { class: 'campo', id: 'dentro', onchange: (e) => { const o = N.ORDENES.find((x) => x.id === e.target.value); if (o) ajustar({ subVideos: o.subVideos, subImg: o.subImg, subRaw: o.subRaw }); else irAjustes('carpetas', true); } },
           N.ORDENES.map((o) => h('option', { value: o.id, selected: N.ordenDe(A) === o }, t(o.nombre))), h('option', { value: '', selected: !N.ordenDe(A) }, N.ordenDe(A) ? t('Crear otro orden…') : t('A tu medida'))))),
       h('section', {}, h('h3', {}, t('Así va a quedar')), arbol(l, f)),
       h('section', { class: 'campos' },
@@ -332,14 +343,16 @@ function pintarDestino() {
 function arbol(l, f) {
   const A = E.ajustes, filas = [], ctx = contexto(f);
   const rama = (n, x, extra = '', clase = '') => filas.push(h('li', { style: `--n:${n}`, class: clase }, icono('carpeta', 18), h('span', { class: 'corta', title: x }, x), h('span', {}, extra)));
-  const dias = [...new Set(l.map((a) => new Date(a.fecha).setHours(0, 0, 0, 0)))];
-  const porDia = A.fechaCarpeta === 'captura' && dias.length;
-  const partes = N.carpeta(A.formato, { ...ctx, fecha: porDia ? dias[0] : ctx.fecha });
+  // Varios días pueden caer en la misma carpeta (un álbum, por ejemplo): se cuentan carpetas, no días.
+  const porDia = A.fechaCarpeta === 'captura' && l.length, deDia = new Map(), diaDe = (a) => new Date(a.fecha).setHours(0, 0, 0, 0);
+  if (porDia) for (const a of l) if (!deDia.has(diaDe(a))) deDia.set(diaDe(a), N.carpeta(A.formato, { ...ctx, fecha: a.fecha }).join('/'));
+  const destinos = [...new Set(deDia.values())];
+  const partes = porDia ? destinos[0].split('/') : N.carpeta(A.formato, ctx);
   rama(0, A.raiz || t('Tu unidad'));
   partes.forEach((p, i) => rama(Math.min(i + 1, 3), p));
   const base = Math.min(partes.length + 1, 4), vistos = new Set();
   for (const [tipo, sub] of [['video', N.subcarpeta(A.subVideos, 'videos')], ['img', N.subcarpeta(A.subImg, 'img')], ['raw', N.subcarpeta(A.subRaw, 'img/raw')]]) {
-    const k = l.filter((a) => a.tipo === tipo && (!porDia || new Date(a.fecha).setHours(0, 0, 0, 0) === dias[0])).length;
+    const k = l.filter((a) => a.tipo === tipo && (!porDia || deDia.get(diaDe(a)) === destinos[0])).length;
     if (!sub.length && k) filas.push(h('li', { style: `--n:${base}`, class: 'final' }, icono(tipo === 'video' ? 'video' : 'foto', 18), h('span', { class: 'corta' }, tipo === 'video' ? t('Videos sueltos') : tipo === 'img' ? t('Fotos sueltas') : t('RAW sueltos')), h('span', {}, num(k))));
     sub.forEach((s, i) => {
       const clave = sub.slice(0, i + 1).join('/'), fin = i === sub.length - 1;
@@ -347,14 +360,14 @@ function arbol(l, f) {
       vistos.add(clave); rama(base + i, s, fin ? num(k) : '', fin ? 'final' + (k ? '' : ' cero') : '');
     });
   }
-  return h('div', {}, h('ul', { class: 'arbol' }, filas), porDia && dias.length > 1 && h('p', { class: 'suave', style: 'padding-top:8px' }, t('Y {0}, una por día.', cuantos(dias.length - 1, t('carpeta más'), t('carpetas más')))));
+  return h('div', {}, h('ul', { class: 'arbol' }, filas), destinos.length > 1 && h('p', { class: 'suave', style: 'padding-top:8px' }, t('Y {0} según la fecha.', cuantos(destinos.length - 1, t('carpeta más'), t('carpetas más')))));
 }
 
 /* ---------- Importación ---------- */
 async function empezar(archivos = elegidos()) {
   if (E.trabajando || S.progreso) return avisar(t('Ya hay una importación en curso.'));
   const falta = $('#destino').falta;
-  if (falta && (archivos.length === 0 || falta !== t('Selecciona al menos un archivo.'))) return avisar(falta);
+  if (falta && (archivos.length === 0 || !$('#destino').vacia)) return avisar(falta);
   if (S.vista !== 'fuente') { S.vista = 'fuente'; pintar(); }
   const l = archivos.map((a) => a.id);
   S.fin = null; S.progreso = { fase: 'preparando', hechos: 0, total: l.length, bytes: 0, bytesTotal: 0, ms: 0 };
@@ -413,7 +426,7 @@ function pintarFin(z) {
     mal > 0 && h('ul', { class: 'errores' }, r.errores.slice(0, 50).map((e) => h('li', {}, h('b', {}, e.nombre), e.motivo))))),
   h('footer', {}, r.carpetas.length > 0 && h('button', { class: 'boton principal', id: 'verdestino', onclick: () => intentar('abrirDestino') }, icono('carpeta', 18), t('Abrir carpeta')),
     f && !f.propia && !r.expulsado && h('button', { class: 'boton', onclick: () => extraer(f) }, icono('expulsar', 18), t('Extraer dispositivo')),
-    h('button', { class: 'boton texto', onclick: () => { S.fin = null; pintarDestino(); } }, t('Volver'))));
+    h('button', { class: 'boton texto', onclick: () => { S.fin = null; pintar(); } }, t('Volver'))));
   abrirHojas(dia, r.cancelado ? 0.4 : 1);
 }
 
@@ -484,36 +497,46 @@ function pintarAjustes(c) {
   const muestra = h('b', {}, N.carpeta(A.formato, ctx).join(SEP()));
   const pieza = (ficha, n) => h('button', { class: 'boton', onclick: () => { const p = campo.selectionStart ?? campo.value.length; campo.setRangeText(ficha, p, campo.selectionEnd ?? p, 'end'); campo.dispatchEvent(new Event('input')); ajustar({ formato: guardarFormato(campo.value) }); campo.focus(); } }, n);
   const sub = (k, x) => h('label', {}, h('span', {}, x), h('input', { class: 'campo', id: 's-' + k, value: A[k], spellcheck: 'false', onchange: (e) => ajustar({ [k]: e.target.value.trim() || { subVideos: 'videos', subImg: 'img', subRaw: 'img/raw' }[k] }) }));
-  c.replaceChildren(h('div', { class: 'pagina' }, h('h1', {}, t('Ajustes')),
-    h('section', { class: 'seccion', style: 'box-shadow:none;padding-top:0;max-width:860px' }, h('h2', {}, t('Estilo de carpetas')),
+  const PESTANAS = [['carpetas', 'carpeta', t('Carpetas')], ['archivos', 'foto', t('Archivos')], ['copia', 'ok', t('Copia')], ['conexion', 'camara', t('Conexión')], ['atajos', 'teclado', t('Atajos')]];
+  const p = S.pestana ||= 'carpetas', cambia = S.pintada !== p; S.pintada = p;
+  const elegir = (x) => { S.pestana = x; pintarAjustes(c); document.getElementById('p-' + x).focus(); };
+  const pestanas = h('div', { class: 'pestanas', role: 'tablist', 'aria-label': t('Ajustes'), onkeydown: (e) => {
+    const d = { ArrowRight: 1, ArrowLeft: -1 }[e.key]; if (!d) return;
+    e.preventDefault(); e.stopPropagation(); elegir(PESTANAS[(PESTANAS.findIndex(([x]) => x === p) + d + PESTANAS.length) % PESTANAS.length][0]);
+  } }, PESTANAS.map(([x, ic, n]) => h('button', { role: 'tab', id: 'p-' + x, 'aria-selected': String(x === p), tabindex: x === p ? 0 : -1, onclick: () => elegir(x) }, icono(ic, 18), n)));
+  const seccion = (titulo, ...x) => h('section', { class: 'seccion' }, h('h2', {}, titulo), ...x);
+  const CONTENIDO = {
+    carpetas: () => [h('section', { class: 'seccion ancha' }, h('h2', {}, t('Estilo de carpetas')),
       h('p', { class: 'suave' }, N.estiloDe(A) ? t('Elige cómo se llama la carpeta y cómo se llena. Abajo puedes cambiar cada parte.') : t('Estás usando tu propia combinación. Elige un estilo para reemplazarla.')),
       h('div', { class: 'estilos' }, N.ESTILOS.map((e) => h('label', { class: 'estilo' }, h('span', { class: 'titulo' }, h('input', { type: 'radio', name: 'estilo', id: 'e-' + e.id, checked: N.estiloDe(A) === e, onchange: () => ajustar({ ...e.aj }) }), h('b', {}, t(e.nombre))), muestraEstilo(e.aj, ctx), h('small', {}, t(e.nota)))))),
-    h('section', { class: 'seccion' }, h('h2', {}, t('Nombre de la carpeta')),
+      h('details', { class: 'seccion', id: 'fino', open: S.fino || !N.estiloDe(A) ? '' : null, ontoggle: (e) => { S.fino = e.target.open; } }, h('summary', {}, h('b', {}, t('Ajustar a mano')), h('small', {}, t('El nombre, las subcarpetas y la fecha que se usa.'))),
+        h('h3', {}, t('Nombre de la carpeta')),
       h('div', { class: 'formatos' }, N.FORMATOS.map((f) => h('label', {}, h('input', { type: 'radio', name: 'fmt', id: 'f-' + f.id, checked: f.plantilla === A.formato, onchange: () => ajustar({ formato: f.plantilla }) }), h('span', { class: 'corta' }, h('b', { class: 'corta' }, N.carpeta(f.plantilla, ctx).join(SEP())), h('small', {}, t(f.nombre)))))),
       h('div', { class: 'campos' }, h('h3', {}, propio ? t('Tu formato, en uso') : t('O arma el tuyo')), campo,
         h('div', { class: 'piezas' }, [[t('{AAAA}'), t('Año')], ['{MM}', t('Mes')], ['{DD}', t('Día')], ['{HH}', t('Hora')], [t('{evento}'), t('Evento')], [t('{dispositivo}'), t('Dispositivo')], [t('{modelo}'), t('Modelo')], ['/', t('Subcarpeta')]].map((p) => pieza(...p))),
-        h('p', { class: 'suave' }, t('Va a quedar como '), muestra))),
-    h('section', { class: 'seccion' }, h('h2', {}, t('Cómo ver tus archivos')), h('div', {},
+        h('p', { class: 'suave' }, t('Va a quedar como '), muestra)),
+        h('h3', {}, t('Dónde va cada cosa')), h('div', { class: 'tres' }, sub('subVideos', t('Videos')), sub('subImg', t('Fotos')), sub('subRaw', t('RAW'))), h('p', { class: 'suave' }, t('Escribe un punto para dejar los archivos sueltos en la carpeta principal.')),
+        lista('fechaCarpeta', t('Fecha de la carpeta'), [['importacion', t('El día en que importas')], ['captura', t('El día en que se tomó cada foto')]]))],
+    archivos: () => [seccion(t('Cómo ver tus archivos'), h('div', {},
       si('agruparPares', t('Juntar RAW y JPG de la misma toma'), t('Se ven como una sola foto y se seleccionan a la vez.')),
+      si('omitirProxies', t('Ocultar los proxies de video'), t('Son las copias livianas que algunas Sony guardan junto a cada clip.')),
       lista('orden', t('Orden'), [['nuevas', t('Primero lo más nuevo')], ['antiguas', t('Primero lo más antiguo')]]),
       lista('alLeer', t('Al leer un dispositivo'), [['nuevos', t('Seleccionar lo que falta importar')], ['nada', t('No seleccionar nada')]]))),
-    h('section', { class: 'seccion' }, h('h2', {}, t('Dónde va cada cosa')), h('div', { class: 'tres' }, sub('subVideos', t('Videos')), sub('subImg', t('Fotos')), sub('subRaw', t('RAW'))), h('p', { class: 'suave' }, t('Escribe un punto para dejar los archivos sueltos en la carpeta principal.')),
-      h('div', {}, lista('fechaCarpeta', t('Fecha de la carpeta'), [['importacion', t('El día en que importas')], ['captura', t('El día en que se tomó cada foto')]]),
-        lista('nombreArchivo', t('Nombre de los archivos'), N.ARCHIVOS.map((x) => [x.plantilla, N.archivo(x.plantilla, ctx, 'DSC01234.ARW')])),
-        si('omitirProxies', t('Ocultar los proxies de video'), t('Son las copias livianas que algunas Sony guardan junto a cada clip.')))),
-    h('section', { class: 'seccion' }, h('h2', {}, t('Seguridad')), h('p', { class: 'suave' }, t('SyncCam nunca borra ni cambia nada en tu cámara, y nunca sobrescribe un archivo tuyo.')),
+    seccion(t('Al copiarlos'), h('div', {}, lista('nombreArchivo', t('Nombre de los archivos'), N.ARCHIVOS.map((x) => [x.plantilla, N.archivo(x.plantilla, ctx, 'DSC01234.ARW')])),
+      lista('pares', t('Fotos con RAW y JPG'), [['ambos', t('Copiar los dos')], ['raw', t('Copiar solo el RAW')], ['jpg', t('Copiar solo el JPG')]])))],
+    copia: () => [seccion(t('Seguridad'), h('p', { class: 'suave' }, t('SyncCam nunca borra ni cambia nada en tu cámara, y nunca sobrescribe un archivo tuyo.')),
       h('div', {}, si('verificar', t('Verificar cada copia'), t('Compara el contenido con el original antes de darla por buena.')),
         h('div', { class: 'opcion' }, h('span', {}, h('b', {}, t('Segunda copia')), h('small', {}, A.respaldo || t('Guarda lo mismo en otro disco, por si uno falla.'))),
           A.respaldo && h('button', { class: 'boton texto', onclick: () => ajustar({ respaldo: null }) }, t('Quitar')),
-          h('button', { class: 'boton', onclick: async () => { const r = await intentar('elegirCarpeta', t('Elige dónde guardar la segunda copia')); if (r) ajustar({ respaldo: r }); } }, A.respaldo ? t('Cambiar') : t('Elegir carpeta'))))),
-    h('section', { class: 'seccion' }, h('h2', {}, t('Al conectar y al terminar')), h('div', {},
-      lista('alConectar', t('Cuando conectes un dispositivo'), [['mostrar', t('Abrir SyncCam y mostrar los archivos')], ['avisar', t('Solo avisarme')], ['nada', t('No hacer nada')]]),
-      si('iniciarConWindows', t('Iniciar con el computador'), t('Queda junto al reloj, atenta a tu cámara.')), si('bandeja', t('Seguir atenta al cerrar la ventana')),
-      si('despierto', t('Mantener el equipo despierto mientras copia')), si('sonido', t('Avisar con un sonido al terminar')),
-      si('abrirAlTerminar', t('Abrir la carpeta al terminar')), si('expulsarAlTerminar', t('Extraer el dispositivo al terminar')))),
-    seccionAtajos(),
-    h('p', { class: 'suave' }, `SyncCam ${E.version}`)));
-  c.querySelector('.pagina').scrollTop = arriba;
+          h('button', { class: 'boton', onclick: async () => { const r = await intentar('elegirCarpeta', t('Elige dónde guardar la segunda copia')); if (r) ajustar({ respaldo: r }); } }, A.respaldo ? t('Cambiar') : t('Elegir carpeta'))),
+        si('despierto', t('Mantener el equipo despierto mientras copia')))),
+    seccion(t('Al terminar'), h('div', {}, si('abrirAlTerminar', t('Abrir la carpeta al terminar')), si('expulsarAlTerminar', t('Extraer el dispositivo al terminar')), si('sonido', t('Avisar con un sonido al terminar'))))],
+    conexion: () => [seccion(t('Al conectar'), h('div', {}, lista('alConectar', t('Cuando conectes un dispositivo'), [['mostrar', t('Abrir SyncCam y mostrar los archivos')], ['avisar', t('Solo avisarme')], ['nada', t('No hacer nada')]]))),
+      seccion(t('Con el computador'), h('div', {}, si('iniciarConWindows', t('Iniciar con el computador'), t('Queda junto al reloj, atenta a tu cámara.')), si('bandeja', t('Seguir atenta al cerrar la ventana'))))],
+    atajos: () => [seccionAtajos()],
+  };
+  c.replaceChildren(h('div', { class: 'fijo' }, h('div', { class: 'titular' }, h('h1', {}, t('Ajustes')), h('span', { class: 'suave' }, `SyncCam ${E.version}`)), pestanas), h('div', { class: 'pagina', role: 'tabpanel', 'aria-labelledby': 'p-' + p }, CONTENIDO[p]()));
+  c.querySelector('.pagina').scrollTop = cambia ? 0 : arriba;
   if (foco) document.getElementById(foco)?.focus({ preventScroll: true });
 }
 
@@ -555,6 +578,10 @@ synccam.en('estado', (e) => {
   for (const id of S.datos.keys()) if (!e.fuentes.some((f) => f.id === id) && !S.progreso) S.datos.delete(id);
   const f = fuente();
   if (!f && S.vista === 'equipo') S.vista = 'fuente';
+  if (antes.ajustes.omitirProxies !== e.ajustes.omitirProxies) {
+    for (const d of S.datos.values()) d.firma = '';
+    if (f && !f.ausente && !S.progreso && S.datos.has(f.id)) leer(f);
+  }
   if (['agruparPares', 'orden'].some((k) => antes.ajustes[k] !== e.ajustes[k])) document.querySelector('#centro').dataset.firma = '';
   if (!f && !S.progreso && !S.fin) { S.fuente = null; if (V) cerrarVisor(); if (e.fuentes[0] && !e.fuentes[0].ausente && S.vista === 'fuente') return abrirFuente(e.fuentes[0].id); }
   else if (f && !f.ausente && S.datos.has(f.id) && S.datos.get(f.id).firma !== firma(f) && !S.progreso) return abrirFuente(f.id);
@@ -574,6 +601,7 @@ synccam.en('fin', (r) => {
   S.progreso = null; S.enVista = null; S.fin = r;
   if (E.ajustes.sonido && !r.cancelado) sonar(r.errores.length === 0);
   const ids = new Set(r.importados), d = S.datos.get(r.fuente);
+  if (d && r.anterior) d.anterior = r.anterior;
   for (const a of d?.archivos || []) if (ids.has(a.id)) { a.importado = true; S.sel.delete(a.id); }
   pintar();
 });

@@ -8,7 +8,7 @@
 
 ![Windows 10 and 11](https://img.shields.io/badge/Windows-10%20%7C%2011-7c5cd6?style=flat-square)
 ![macOS beta](https://img.shields.io/badge/macOS-beta-7c5cd6?style=flat-square)
-![Version 1.2.0](https://img.shields.io/badge/version-1.2.0-35f0e0?style=flat-square)
+![Version 1.3.0](https://img.shields.io/badge/version-1.3.0-35f0e0?style=flat-square)
 ![English and Spanish](https://img.shields.io/badge/languages-English%20%7C%20Espa%C3%B1ol-ff7a72?style=flat-square)
 ![Proprietary license](https://img.shields.io/badge/license-proprietary-32286b?style=flat-square)
 
@@ -51,6 +51,7 @@ D:\
 - Right-click anything, from a photo to a whole day or a device, for a menu that opens right at the pointer.
 - 30 keyboard shortcuts, with a lit-up keyboard map in Settings. Press <kbd>F1</kbd> to see it.
 - Scroll over an open photo to zoom in right where you point, with the percentage and a small map of where you are. Double-click for actual size.
+- Connect a camera you already imported and SyncCam tells you what is new, what you already copied and where it went.
 - Open the destination folder with one click, even while it is still copying.
 
 **Organized your way**
