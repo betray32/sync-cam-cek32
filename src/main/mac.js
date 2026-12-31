@@ -58,17 +58,25 @@ async function leerUnidades() {
   if (rutas.length > 1) {
     try { usb = equiposUsb(JSON.parse((await correr('/usr/sbin/system_profiler', ['-json', 'SPUSBDataType'])).salida)); } catch { /* sin datos USB */ }
   }
-  return infos.map((i) => unidad(i, usb, pareceCamara)).filter(Boolean);
+  // Sin punto de montaje, la carpeta ya existe pero el disco aún no termina de montarse.
+  return { unidades: infos.map((i) => unidad(i, usb, pareceCamara)).filter(Boolean), pendientes: infos.some((i) => !i.MountPoint) };
 }
 
 function vigilar(recibir) {
-  let antes = null, detenido = false, ocupado = false, espera, mirador;
+  let antes = null, vista = null, intentos = 0, detenido = false, ocupado = false, espera, mirador;
   const revisar = async () => {
     if (ocupado || detenido) return;
     ocupado = true;
     try {
       const firma = (await fs.promises.readdir('/Volumes')).sort().join('|');
-      if (firma !== antes) { const unidades = await leerUnidades(); if (!detenido) { antes = firma; recibir({ unidades, mtp: [] }); } }
+      if (firma !== vista) { vista = firma; intentos = 0; }
+      if (firma !== antes) {
+        const { unidades, pendientes } = await leerUnidades();
+        if (detenido) return;
+        // Un disco de red nunca da esos datos: se insiste unas pocas veces y se sigue.
+        if (pendientes && ++intentos < 6) { clearTimeout(espera); espera = setTimeout(revisar, 1500); } else antes = firma;
+        recibir({ unidades, mtp: [] });
+      }
     } catch { /* se reintenta en la próxima vuelta */ } finally { ocupado = false; }
   };
   const pronto = () => { clearTimeout(espera); espera = setTimeout(revisar, 700); }; // el volumen tarda un poco en montarse

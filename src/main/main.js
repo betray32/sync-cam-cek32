@@ -79,7 +79,9 @@ function iniciar() {
     });
     ventana.on('close', (e) => {
       if (saliendo || !almacen.ajustes.bandeja) return;
-      e.preventDefault(); ventana.hide();
+      e.preventDefault();
+      // En Mac, ocultar una ventana a pantalla completa deja el espacio en negro: primero se sale.
+      if (MAC && ventana.isFullScreen()) { ventana.once('leave-full-screen', () => ventana.hide()); ventana.setFullScreen(false); } else ventana.hide();
       if (!avisoBandeja) { avisoBandeja = true; avisar(t('SyncCam sigue atenta'), t('Está junto al reloj. Te avisará cuando conectes una cámara o un disco.')); }
     });
   }
@@ -91,6 +93,17 @@ function iniciar() {
   }
 
   const pintarBandeja = () => bandeja.setContextMenu(Menu.buildFromTemplate([{ label: t('Abrir SyncCam'), click: () => mostrar() }, { type: 'separator' }, { label: t('Salir'), click: () => app.quit() }]));
+
+  function pintarMenu() {
+    if (!MAC) return;
+    const r = (role, label) => ({ role, label }), raya = { type: 'separator' };
+    Menu.setApplicationMenu(Menu.buildFromTemplate([
+      { label: 'SyncCam', submenu: [r('about', t('Acerca de SyncCam')), raya, r('hide', t('Ocultar SyncCam')), r('hideOthers', t('Ocultar los demás')), r('unhide', t('Mostrar todo')), raya, r('quit', t('Salir de SyncCam'))] },
+      { label: t('Archivo'), submenu: [r('close', t('Cerrar ventana'))] },
+      { label: t('Edición'), submenu: [r('undo', t('Deshacer')), r('redo', t('Rehacer')), raya, r('cut', t('Cortar')), r('copy', t('Copiar')), r('paste', t('Pegar')), r('selectAll', t('Seleccionar todo'))] },
+      { label: t('Ventana'), role: 'window', submenu: [r('minimize', t('Minimizar')), r('zoom', t('Ampliar')), r('togglefullscreen', t('Pantalla completa')), raya, r('front', t('Traer todo al frente'))] },
+    ]));
+  }
 
   async function leerFuente(id, senal) {
     const f = buscar(id);
@@ -298,7 +311,7 @@ function iniciar() {
     });
     h('importar', (id, ids, evento) => lanzar(id, ids, String(evento || '').slice(0, 80)));
     h('salir', () => { setImmediate(() => app.quit()); });
-    h('cambiarIdioma', (i) => { almacen.guardarAjustes({ idioma: i === 'es' ? 'es' : 'en' }); I.usar(i); pintarBandeja(); setImmediate(() => ventana.webContents.reload()); });
+    h('cambiarIdioma', (i) => { almacen.guardarAjustes({ idioma: i === 'es' ? 'es' : 'en' }); I.usar(i); pintarBandeja(); pintarMenu(); setImmediate(() => ventana.webContents.reload()); });
     h('cancelar', () => trabajo?.ctrl.abort());
     h('expulsar', (id) => { if (trabajo?.fuente === id) throw new Error(t('Espera a que termine la importación.')); return dispositivos.expulsar(buscar(id)); });
     h('abrirImportacion', async (id) => {
@@ -348,9 +361,9 @@ function iniciar() {
       } catch { return new Response(null, { status: 404 }); }
     });
     canales();
-    if (MAC) Menu.setApplicationMenu(Menu.buildFromTemplate([{ role: 'appMenu' }, { role: 'editMenu' }, { role: 'windowMenu' }]));
+    pintarMenu();
     crearVentana(MAC ? app.getLoginItemSettings().wasOpenedAtLogin : process.argv.includes('--oculto'));
-    bandeja = new Tray(nativeImage.createFromPath(icono('tray.png')).resize({ width: 16, height: 16 }));
+    bandeja = new Tray(MAC ? nativeImage.createFromBuffer(fs.readFileSync(icono('tray.png')), { scaleFactor: 2 }) : nativeImage.createFromPath(icono('tray.png')).resize({ width: 16, height: 16 }));
     bandeja.setToolTip('SyncCam');
     pintarBandeja();
     bandeja.on('click', () => mostrar());

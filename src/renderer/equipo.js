@@ -106,7 +106,7 @@ function memoria(c, i, d, f) {
   h('div', {}, h('h3', {}, d.tarjetas.length > 1 || f.clase === 'camara' ? t(NOMBRE_USO[c.uso]) : f.nombre), h('p', { class: 'suave' }, c.total ? t('{0} libres de {1}', peso(c.libre), peso(c.total)) : peso(usado)),
     h('ul', {}, partes.map(([k, n]) => h('li', { class: 'clave ' + k }, h('span', {}, t(n)), h('span', {}, peso(c[k]))))),
     redondo > 0 && h('p', { class: 'caben' }, t('Caben unas {0} tomas más', num(redondo))),
-    !f.propia && h('button', { class: 'boton texto', onclick: () => intentar('abrirTarjeta', f.id, c.id) }, icono('carpeta', 16), t('Abrir en el explorador'))));
+    !f.propia && h('button', { class: 'boton texto', onclick: () => intentar('abrirTarjeta', f.id, c.id) }, icono('carpeta', 16), MAC() ? t('Abrir en Finder') : t('Abrir en el explorador'))));
 }
 
 function medidorVelocidad(f) {

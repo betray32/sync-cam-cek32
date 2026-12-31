@@ -100,7 +100,7 @@ function menuEquipo(f) {
   return [
     { texto: t('Ver archivos'), icono: 'foto', hacer: () => abrirFuente(f.id) },
     f.clase !== 'mtp' && { texto: t('Detalles del equipo'), icono: 'info', apagado: f.ausente, hacer: () => aqui(() => ir('equipo')) },
-    ...(f.clase === 'mtp' ? [] : f.tarjetas.map((c) => ({ texto: f.tarjetas.length > 1 ? t('Abrir {0} en el explorador', c.letra || c.nombre) : t('Abrir en el explorador'), icono: 'carpeta', apagado: f.ausente, hacer: () => intentar('abrirTarjeta', f.id, c.id) }))),
+    ...(f.clase === 'mtp' ? [] : f.tarjetas.map((c) => ({ texto: f.tarjetas.length > 1 ? t(MAC() ? 'Abrir {0} en Finder' : 'Abrir {0} en el explorador', c.letra || c.nombre) : t(MAC() ? 'Abrir en Finder' : 'Abrir en el explorador'), icono: 'carpeta', apagado: f.ausente, hacer: () => intentar('abrirTarjeta', f.id, c.id) }))),
     null,
     { texto: t('Importar lo nuevo'), icono: 'bajar', apagado: !nuevas.length || !!E.trabajando, hacer: () => aqui(() => empezar(N.filtrarPares(nuevas, E.ajustes.pares))) },
     !f.propia && { texto: t('Importar solo al conectar'), marca: f.auto, hacer: () => intentar('ajustarDispositivo', f.id, { auto: !f.auto }) },

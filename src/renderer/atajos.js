@@ -50,7 +50,7 @@ const ATAJOS = [
   { g: 'equipo', k: 'Mod+Enter', n: 'Importar', si: enArchivos, f: () => empezar() },
   { g: 'equipo', k: 'C', n: 'Abrir la carpeta de la copia', si: hayDestino, f: () => intentar('abrirDestino') },
   { g: 'equipo', k: 'Mod+E', n: 'Extraer de forma segura', si: hayEquipo, f: () => extraer(fuente()) },
-  { g: 'equipo', k: 'F5', n: 'Leer de nuevo', si: hayEquipo, f: () => abrirFuente(S.fuente, true) },
+  { g: 'equipo', k: 'F5', mac: 'Mod+R', n: 'Leer de nuevo', si: hayEquipo, f: () => abrirFuente(S.fuente, true) },
   { g: 'equipo', k: 'D', n: 'Detalles del equipo', si: hayEquipo, f: () => { if (fuente().clase !== 'mtp' && !fuente().ausente) ir(S.vista === 'equipo' ? 'fuente' : 'equipo'); } },
   { g: 'equipo', k: 'Mod+O', n: 'Abrir una carpeta', si: () => !V, f: () => agregar() },
   { g: 'equipo', k: 'Mod+H', mac: 'Mod+Y', n: 'Importaciones', si: () => !V, f: () => ir('historial') },

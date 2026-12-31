@@ -8,7 +8,7 @@
 
 ![Windows 10 and 11](https://img.shields.io/badge/Windows-10%20%7C%2011-7c5cd6?style=flat-square)
 ![macOS beta](https://img.shields.io/badge/macOS-beta-7c5cd6?style=flat-square)
-![Version 1.3.0](https://img.shields.io/badge/version-1.3.0-35f0e0?style=flat-square)
+![Version 1.3.1](https://img.shields.io/badge/version-1.3.1-35f0e0?style=flat-square)
 ![English and Spanish](https://img.shields.io/badge/languages-English%20%7C%20Espa%C3%B1ol-ff7a72?style=flat-square)
 ![Proprietary license](https://img.shields.io/badge/license-proprietary-32286b?style=flat-square)
 

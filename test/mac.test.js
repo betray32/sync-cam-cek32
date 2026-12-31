@@ -45,3 +45,13 @@ test('Mac: detecta y expulsa una tarjeta', { skip: process.platform !== 'darwin'
   assert.equal(await expulsar([u.raiz]), true);
   assert.equal(fs.existsSync(u.raiz), false);
 });
+test('Mac: una tarjeta lenta en montarse aparece igual', { timeout: 20000 }, () => {
+  // En otro proceso, porque aquí se simulan diskutil y /Volumes.
+  const codigo = `const fs = require('fs'), cp = require('child_process'); let vez = 0;
+    const pl = (m) => '<key>MountPoint</key><string>' + m + '</string><key>TotalSize</key><integer>64000000000</integer><key>Internal</key><false/>';
+    cp.execFile = (c, a, o, f) => { const r = a.at(-1); if (/system_profiler/.test(c)) return f(null, '{}'); if (r === '/') return f(null, pl('/')); vez++; return vez === 1 ? f(new Error('sin montar'), '') : f(null, pl(r)); };
+    fs.promises.readdir = async () => ['LENTA']; fs.promises.realpath = async (p) => p; fs.watch = () => ({ on() {}, close() {} });
+    require(${JSON.stringify(path.resolve(__dirname, '../src/main/mac.js'))}).vigilar(({ unidades }) => { if (unidades.some((u) => u.raiz === '/Volumes/LENTA')) { console.log('vista'); process.exit(0); } });
+    setTimeout(() => process.exit(1), 9000);`;
+  assert.match(execFileSync(process.execPath, ['-e', codigo]).toString(), /vista/);
+});
