@@ -21,6 +21,8 @@ const TRAZOS = {
   dos: 'M8 7V3h8l4 4v11h-4M4 7h8l4 4v10H4zM7 11v2M10 11v2', video: 'M3 6h12v12H3zM15 10l6-3v10l-6-3z', foto: 'M3 5h18v14H3zM3 16l5-5 4 4 3-3 6 5M16 9h.01',
   expulsar: 'M5 15l7-9 7 9zM5 19h14', ajustes: 'M4 7h9M17 7h3M4 17h3M11 17h9M15 5v4M9 15v4', reloj: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 7v5l3 2',
   salir: 'M12 3v9M7 6a8 8 0 1 0 10 0', mas: 'M12 5v14M5 12h14', x: 'M6 6l12 12M18 6L6 18', izq: 'M15 5l-7 7 7 7', der: 'M9 5l7 7-7 7', recargar: 'M20 11a8 8 0 1 0-2 6M20 5v6h-6', ok: 'M5 12l5 5 9-10', lapiz: 'M4 20l1-4L16 5l3 3L8 19z',
+  info: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 11v5M12 8h.01', abrir: 'M10 5H5v14h14v-5M14 4h6v6M20 4l-9 9', bajar: 'M12 4v11M7 11l5 5 5-5M5 20h14', caja: 'M4 4h16v16H4zM8 12l3 3 5-6', dia: 'M4 6h16v14H4zM4 10h16M8 3v4M16 3v4', copiar: 'M9 9h11v11H9zM5 15H4V4h11v1', rayo: 'M13 3L5 14h6l-1 7 8-11h-6z',
+  teclado: 'M3 6h18v12H3zM7 10h.01M11 10h.01M15 10h.01M8 14h8',
 };
 function icono(n, t = 20) {
   const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
@@ -31,7 +33,7 @@ function icono(n, t = 20) {
 const num = (n) => n.toLocaleString(I.region());
 function peso(b) { const u = ['B', 'KB', 'MB', 'GB', 'TB']; let i = 0; while (b >= 1000 && i < 4) { b /= 1000; i++; } return `${b.toLocaleString(I.region(), { maximumFractionDigits: b < 10 && i > 1 ? 1 : 0 })} ${u[i]}`; }
 const cuantos = (n, uno, varios) => `${num(n)} ${n === 1 ? uno : varios}`;
-function tiempo(ms) { const s = Math.max(1, Math.round(ms / 1000)); return s < 60 ? `${s} s` : s < 3600 ? `${Math.floor(s / 60)} min ${s % 60} s` : `${Math.floor(s / 3600)} h ${Math.round((s % 3600) / 60)} min`; }
+function tiempo(ms) { const s = Math.max(1, Math.round(ms / 1000)); return s < 60 ? `${s} s` : s < 3600 ? `${Math.floor(s / 60)} min ${s % 60} s` : `${Math.floor(s / 3600)} h ${Math.floor((s % 3600) / 60)} min`; }
 function dia(ms) {
   const f = new Date(ms); f.setHours(0, 0, 0, 0); const hoy = new Date(); hoy.setHours(0, 0, 0, 0);
   const d = Math.round((hoy - f) / 864e5);
@@ -54,8 +56,23 @@ const NOMBRE_USO = { videos: 'Videos', fotos: 'Fotos', mixta: 'Fotos y videos', 
 
 function visibles() {
   const d = datos(); if (!d?.archivos) return [];
-  return d.archivos.filter((a) => (!S.tarjeta || a.tarjeta === S.tarjeta) && (!S.tipo || a.tipo === S.tipo) && (!S.nuevas || !a.importado));
+  const l = d.archivos.filter((a) => (!S.tarjeta || a.tarjeta === S.tarjeta) && (!S.tipo || a.tipo === S.tipo) && (!S.nuevas || !a.importado));
+  return E.ajustes.orden === 'antiguas' ? l.reverse() : l;
 }
+// Una toma en RAW+JPG se ve como una sola ficha; al filtrar por tipo, cada archivo va por su cuenta.
+function fichas(l) {
+  if (!E.ajustes.agruparPares || S.tipo) return l.map((a) => [a]);
+  const mapa = new Map(), salida = [];
+  for (const a of l) {
+    const g = a.tipo !== 'video' && mapa.get(a.par);
+    if (g && !g.some((x) => x.tipo === a.tipo)) { g.push(a); g.sort((x, y) => (x.tipo === 'img' ? 0 : 1) - (y.tipo === 'img' ? 0 : 1)); continue; }
+    const n = [a]; salida.push(n); if (a.tipo !== 'video') mapa.set(a.par, n);
+  }
+  return salida;
+}
+const todasFichas = () => grupos.flatMap((g) => g.fichas);
+const aMedias = (g) => !marcada(g) && g.some((a) => S.sel.has(a.id));
+const marcada = (g) => g.every((a) => S.sel.has(a.id));
 const elegidos = () => N.filtrarPares(visibles().filter((a) => S.sel.has(a.id)), E.ajustes.pares);
 
 /* ---------- Lateral ---------- */
@@ -70,8 +87,9 @@ function pintarLateral() {
       E.fuentes.length ? E.fuentes.map((f) => {
         const activa = S.vista === 'fuente' && f.id === S.fuente;
         const detalle = f.ausente ? t('No disponible') : f.tarjetas.length > 1 ? `${f.tarjetas.length} ${f.clase === 'camara' ? t('tarjetas') : t('unidades')}`
-          : f.tarjetas[0]?.letra ? t('Unidad {0}', f.tarjetas[0].letra) : f.propia ? f.tarjetas[0].raiz : t('Conexión directa');
-        return h('div', { class: 'fila', 'data-activa': activa },
+          : f.tarjetas[0]?.letra ? MAC() ? f.tarjetas[0].letra : t('Unidad {0}', f.tarjetas[0].letra) : f.propia ? f.tarjetas[0].raiz : f.clase === 'mtp' ? t('Conexión directa') : t('Sin tarjeta');
+        const enlace = activa || (S.vista === 'equipo' && f.id === S.fuente);
+        return h('div', { class: 'fila', 'data-activa': enlace, 'data-equipo': f.id },
           h('button', { 'data-foco': f.id, 'aria-current': activa && 'page', onclick: () => abrirFuente(f.id) },
             icono(f.propia ? 'carpeta' : f.clase === 'disco' ? 'disco' : 'camara'), h('span', { class: 'corta' }, f.nombre, h('small', { class: 'corta', title: detalle }, detalle))),
           f.propia ? h('button', { class: 'icono', title: t('Quitar de la lista'), 'aria-label': t('Quitar {0} de la lista', f.nombre), onclick: () => intentar('quitarFuente', f.id) }, icono('x', 16))
@@ -83,15 +101,18 @@ function pintarLateral() {
 }
 async function agregar() { const id = await intentar('agregarFuente'); if (id) abrirFuente(id); }
 async function extraer(f) {
+  if (!f || f.propia) return;
   if (E.trabajando === f.id) return avisar(t('Espera a que termine la importación.'));
   avisar(t('Extrayendo {0}…', f.nombre));
   const r = await intentar('expulsar', f.id);
   if (!r) return;
   avisar(r.manual ? t('No hay nada copiándose. Ya puedes apagar la cámara y desconectarla.')
     : r.ok ? f.clase === 'camara' ? t('Listo. Ya puedes apagar y desconectar {0}.', f.nombre) : t('Listo. Ya puedes desconectar {0}.', f.nombre)
-      : t('Windows aún está usando {0}. Cierra las ventanas y programas que lo tengan abierto e inténtalo otra vez.', f.nombre));
+      : t('El sistema aún está usando {0}. Cierra las ventanas y programas que lo tengan abierto e inténtalo otra vez.', f.nombre));
 }
 function ir(vista) { S.vista = vista; pintar(); }
+const MAC = () => E?.so === 'darwin';
+const SEP = () => (MAC() ? '/' : '\\');
 
 /* ---------- Fuente ---------- */
 function firma(f) { return f.tarjetas.map((t) => t.id).join('|'); }
@@ -111,7 +132,7 @@ async function leer(f) {
   if (!r.ok) d.error = r.error;
   else {
     Object.assign(d, r.valor);
-    for (const a of d.archivos) if (a.importado) S.sel.delete(a.id); else S.sel.add(a.id);
+    for (const a of d.archivos) if (a.importado || E.ajustes.alLeer === 'nada') S.sel.delete(a.id); else S.sel.add(a.id);
     if (S.fuente === f.id && !d.tarjetas.some((t) => t.id === S.tarjeta)) S.tarjeta = null;
   }
   if (S.fuente === f.id) pintar();
@@ -122,6 +143,7 @@ function pintarCentro() {
   if (S.vista === 'ajustes') return pintarAjustes(c);
   if (S.vista === 'historial') return pintarHistorial(c);
   const f = fuente();
+  if (f && S.vista === 'equipo') return pintarEquipo(c, f);
   if (!f) {
     return c.replaceChildren(h('section', { class: 'vacio' }, h('picture', {}, h('source', { srcset: 'img/zorro.webp', media: '(prefers-reduced-motion: reduce)' }), h('img', { src: 'img/zorro-animado.webp', alt: t('El zorro de SyncCam') })),
       h('h1', {}, t('Conecta tu cámara')), h('p', {}, t('También sirve una SSD, un pendrive o una tarjeta en el lector. SyncCam los reconoce solos y te muestra lo que tienen.')),
@@ -130,14 +152,14 @@ function pintarCentro() {
   const d = datos();
   const recargar = h('button', { class: 'icono', title: t('Leer de nuevo'), 'aria-label': t('Leer de nuevo'), onclick: () => abrirFuente(f.id, true) }, icono('recargar'));
   const nombre = h('h1', { class: 'corta' }, f.nombre);
-  const editar = h('button', { class: 'icono', title: t('Cambiar nombre'), 'aria-label': t('Cambiar nombre'), onclick: () => {
+  const editar = h('button', { class: 'icono', id: 'renombrar', title: t('Cambiar nombre'), 'aria-label': t('Cambiar nombre'), onclick: () => {
     const i = h('input', { class: 'campo', value: f.nombre, 'aria-label': t('Nombre del dispositivo'), maxlength: 60, style: 'font:700 22px Familjen;max-width:420px' });
     const listo = () => { if (i.isConnected && !i.hecho) { i.hecho = true; intentar('ajustarDispositivo', f.id, { alias: i.value }).then(pintarCentro); } };
     i.addEventListener('blur', listo);
     i.addEventListener('keydown', (e) => { if (e.key === 'Enter') listo(); if (e.key === 'Escape') { i.hecho = true; pintarCentro(); } });
     nombre.replaceWith(i); editar.remove(); i.select();
   } }, icono('lapiz', 17));
-  const cabeza = (sub) => h('div', { class: 'titulo' }, h('div', {}, h('div', { style: 'display:flex;gap:6px;align-items:center' }, nombre, !f.propia && editar), h('p', { class: 'suave corta' }, sub)),
+  const cabeza = (sub) => h('div', { class: 'titulo' }, h('div', {}, h('div', { style: 'display:flex;gap:6px;align-items:center' }, nombre, !f.propia && editar, f.clase !== 'mtp' && !f.ausente && h('button', { class: 'boton detalles', id: 'detalles', onclick: () => ir('equipo') }, icono('info', 16), t('Detalles'))), h('p', { class: 'suave corta' }, sub)),
     recargar, !f.propia && h('button', { class: 'boton', onclick: () => extraer(f) }, icono('expulsar', 18), t('Extraer')));
 
   if (f.ausente || d?.error || !d || d.leyendo != null || !d.archivos.length) {
@@ -195,14 +217,14 @@ function llenarRejilla(rej, vis) {
   for (const l of mapa.values()) {
     const caja = h('input', { type: 'checkbox', 'aria-label': t('Seleccionar {0}', dia(l[0].fecha)), onchange: (e) => marcar(l, e.target.checked) });
     const cuerpo = h('div');
-    const g = { l, caja, cuerpo, sec: h('section', { class: 'dia' }, h('header', {}, h('label', { class: 'casilla' }, caja, h('h2', {}, dia(l[0].fecha))), h('span', { class: 'suave' }, cuantos(l.length, t('archivo'), t('archivos')))), cuerpo) };
-    cuerpo.grupo = g; grupos.push(g); rej.append(g.sec); estadoCaja(g);
+    const g = { l, fichas: fichas(l), caja, cuerpo, sec: h('section', { class: 'dia' }, h('header', { class: 'cabeza-dia' }, h('label', { class: 'casilla' }, caja, h('h2', {}, dia(l[0].fecha))), h('span', { class: 'suave' }, cuantos(l.length, t('archivo'), t('archivos')))), cuerpo) };
+    cuerpo.grupo = g; g.sec.grupo = g; grupos.push(g); rej.append(g.sec); estadoCaja(g);
   }
   // Solo existen en la página los días cercanos a lo que se está mirando.
   mirador = new IntersectionObserver((es) => {
     for (const e of es) {
       const g = e.target.grupo;
-      if (e.isIntersecting && !g.lleno) { g.lleno = true; g.cuerpo.replaceChildren(...g.l.map(foto)); }
+      if (e.isIntersecting && !g.lleno) { g.lleno = true; g.cuerpo.replaceChildren(...g.fichas.map(foto)); }
       else if (!e.isIntersecting && g.lleno && !g.cuerpo.contains(document.activeElement)) { g.lleno = false; g.cuerpo.replaceChildren(); }
     }
   }, { root: rej, rootMargin: '900px 0px' });
@@ -216,27 +238,31 @@ function acomodar() {
   const alto = ((ancho - 10 * (cols - 1)) / cols) * 2 / 3 + 24;
   for (const g of grupos) {
     g.cuerpo.style.gridTemplateColumns = `repeat(${cols}, minmax(0, 1fr))`;
-    const filas = Math.ceil(g.l.length / cols);
+    const filas = Math.ceil(g.fichas.length / cols);
     g.cuerpo.style.minHeight = `${filas * alto + (filas - 1) * 10}px`;
   }
 }
 new ResizeObserver(acomodar).observe($('#centro'));
 
-function foto(a) {
-  const e = h('div', { class: 'foto', 'data-id': a.id, 'data-sel': S.sel.has(a.id), 'data-lista': a.importado });
+function foto(g) {
+  const [a] = g, si = marcada(g), ya = g.every((x) => x.importado), par = g.length > 1;
+  const nombre = par ? a.nombre.replace(/\.[^.]+$/, '') : a.nombre;
+  const e = h('div', { class: 'foto', 'data-id': a.id, 'data-sel': si, 'data-lista': ya });
+  e.fotos = g;
   const img = h('img', { src: `synccam://mini/${a.id}`, alt: '', loading: 'lazy', draggable: 'false' });
   const hueco = h('span', { class: 'hueco' }, a.ext);
   img.addEventListener('load', () => hueco.remove()); img.addEventListener('error', () => img.remove());
   e.append(
-    h('input', { type: 'checkbox', checked: S.sel.has(a.id), 'aria-label': t('Seleccionar {0}', a.nombre), onclick: (ev) => {
-      const vis = visibles(); let l = [a];
-      if (ev.shiftKey && S.ancla) { const i = vis.findIndex((x) => x.id === S.ancla), j = vis.indexOf(a); if (i >= 0) l = vis.slice(Math.min(i, j), Math.max(i, j) + 1); }
-      S.ancla = a.id; marcar(l, ev.target.checked);
+    h('input', { type: 'checkbox', checked: si, 'aria-label': t('Seleccionar {0}', nombre), onclick: (ev) => {
+      let l = [g];
+      if (ev.shiftKey && S.ancla) { const v = todasFichas(), i = v.findIndex((x) => x[0].id === S.ancla), j = v.findIndex((x) => x[0].id === a.id); if (i >= 0 && j >= 0) l = v.slice(Math.min(i, j), Math.max(i, j) + 1); }
+      S.ancla = a.id; marcar(l.flat(), ev.target.checked);
     } }),
-    h('button', { class: 'ver', 'aria-label': t('Ver {0}', a.nombre), onclick: () => abrirVisor(a.id) }, hueco, img,
-      a.tipo !== 'img' && h('span', { class: `marca-tipo ${a.tipo}` }, a.tipo === 'raw' ? t('RAW') : t('Video')),
-      a.importado && h('span', { class: 'ya' }, icono('ok', 13), t('Importado'))),
-    h('p', { class: 'corta', title: a.nombre }, a.nombre));
+    h('button', { class: 'ver', 'aria-label': t('Ver {0}', nombre), onclick: () => abrirVisor(a.id) }, hueco, img,
+      (par || a.tipo !== 'img') && h('span', { class: `marca-tipo ${par ? 'par' : a.tipo}` }, par ? 'RAW + JPG' : a.tipo === 'raw' ? t('RAW') : t('Video')),
+      ya && h('span', { class: 'ya' }, icono('ok', 13), t('Importado'))),
+    h('p', { class: 'corta', title: g.map((x) => x.nombre).join(', ') }, nombre));
+  e.firstChild.indeterminate = aMedias(g);
   return e;
 }
 function estadoCaja(g) {
@@ -245,7 +271,7 @@ function estadoCaja(g) {
 }
 function marcar(l, si) {
   for (const a of l) if (si) S.sel.add(a.id); else S.sel.delete(a.id);
-  for (const e of document.querySelectorAll('.foto')) { const s = S.sel.has(e.dataset.id); e.toggleAttribute('data-sel', s); e.firstChild.checked = s; }
+  for (const e of document.querySelectorAll('.foto')) { const s = marcada(e.fotos); e.toggleAttribute('data-sel', s); e.firstChild.checked = s; e.firstChild.indeterminate = aMedias(e.fotos); }
   grupos.forEach(estadoCaja);
   const vis = visibles(), n = vis.filter((a) => S.sel.has(a.id)).length, todos = $('.barra input');
   if (todos) { todos.checked = n > 0 && n === vis.length; todos.indeterminate = n > 0 && n < vis.length; $('#marcados').textContent = textoMarcados(n); }
@@ -253,9 +279,11 @@ function marcar(l, si) {
 }
 
 /* ---------- Destino ---------- */
-const mismaUnidad = (r, l) => r && r.slice(0, 2).toUpperCase() === l.toUpperCase();
-const rutaUnidad = (u) => (u.letra.toUpperCase() === E.sistema ? E.imagenes : u.letra + '\\');
-function contexto(f) { return { fecha: Date.now(), dispositivo: f?.nombre || 'Camara', modelo: f?.nombre || 'Camara', evento: S.evento }; }
+const mismaUnidad = (r, l) => !!r && (MAC() ? (l === '/' ? !r.startsWith('/Volumes/') : r === l || r.startsWith(l + '/')) : r.slice(0, 2).toUpperCase() === l.toUpperCase());
+const rutaUnidad = (u) => (u.letra.toUpperCase() === E.sistema ? E.imagenes : u.raiz);
+const nombreUnidad = (u) => (MAC() ? u.nombre : nombreUnidad(u));
+const deCamara = () => E.fuentes.filter((f) => f.clase === 'camara' && !f.propia).flatMap((f) => f.letras);
+function contexto(f) { return { fecha: Date.now(), dispositivo: f?.nombre || 'Camara', modelo: f?.modelo || f?.nombre || 'Camara', evento: S.evento }; }
 
 function pintarDestino() {
   const z = $('#destino'), f = fuente(), d = datos();
@@ -266,25 +294,27 @@ function pintarDestino() {
   z.hidden = false;
   const A = E.ajustes, l = elegidos(), total = l.reduce((s, a) => s + a.tamano, 0);
   const foco = document.activeElement?.id, cur = document.activeElement?.selectionStart, alto = z.querySelector('.cuerpo')?.scrollTop || 0;
-  const propias = f.tarjetas.map((t) => t.letra).filter(Boolean);
+  const propias = [...deCamara(), ...(f.letras || [])];
   const unidades = E.unidades.filter((u) => !propias.includes(u.letra));
-  const elegida = unidades.find((u) => mismaUnidad(A.raiz, u.letra));
+  const elegida = unidades.find((u) => rutaUnidad(u).toLowerCase() === A.raiz?.toLowerCase()) || unidades.find((u) => mismaUnidad(A.raiz, u.letra));
   const especial = A.raiz && !(elegida && rutaUnidad(elegida).toLowerCase() === A.raiz.toLowerCase());
   const fmt = N.FORMATOS.some((x) => x.plantilla === A.formato);
-  const falta = !A.raiz ? t('Elige una unidad de destino.') : !elegida && /^[a-z]:/i.test(A.raiz) ? t('La unidad {0} no está conectada.', A.raiz.slice(0, 2)) : elegida && elegida.libre < total ? t('Faltan {0} libres en {1}', peso(total - elegida.libre), elegida.letra) : !l.length ? t('Selecciona al menos un archivo.') : null;
+  const corta = A.raiz && (/^\/Volumes\/[^/]+/.exec(A.raiz)?.[0] || A.raiz.slice(0, 2));
+  const falta = !A.raiz ? t('Elige una unidad de destino.') : propias.some((l) => mismaUnidad(A.raiz, l)) ? t('{0} es parte de la cámara. Elige otra unidad.', corta) : !elegida && /^([a-z]:|\/Volumes)/i.test(A.raiz) ? t('La unidad {0} no está conectada.', corta) : elegida && elegida.libre < total ? t('Faltan {0} libres en {1}', peso(total - elegida.libre), elegida.letra) : !l.length ? t('Selecciona al menos un archivo.') : null;
+  z.falta = falta;
   z.replaceChildren(
     h('div', { class: 'cuerpo' },
-      h('h2', {}, t('Copiar al PC')),
+      h('h2', {}, t('Copiar al computador')),
       h('section', {}, h('h3', {}, t('Unidad')), h('div', { class: 'unidades' }, unidades.map((u) => h('label', { class: 'unidad' },
-        h('input', { type: 'radio', name: 'unidad', id: 'u' + u.letra[0], checked: u === elegida, onchange: () => ajustar({ raiz: rutaUnidad(u) }) }),
+        h('input', { type: 'radio', name: 'unidad', id: 'u' + u.letra.replace(/\W/g, '_'), checked: u === elegida, onchange: () => ajustar({ raiz: rutaUnidad(u) }) }),
         h('span', { class: 'corta' }, `${u.nombre || t('Disco local')} (${u.letra})`), h('small', {}, t('{0} libres', peso(u.libre))),
         h('span', { class: 'medidor' }, h('i', { class: u.libre / u.total < 0.1 && 'lleno', style: `width:${100 - (u.libre / u.total) * 100}%` }))))),
       especial && h('p', { class: 'suave corta', style: 'padding:6px 10px 0', title: A.raiz }, A.raiz),
       h('button', { class: 'boton texto', id: 'otra', onclick: async () => { const r = await intentar('elegirCarpeta', t('Elige la carpeta de destino')); if (r) ajustar({ raiz: r }); } }, icono('carpeta', 18), t('Elegir otra carpeta'))),
       h('section', { class: 'campos' },
         h('label', {}, h('span', {}, t('Nombre de la carpeta')), h('select', { class: 'campo', id: 'formato', onchange: (e) => (e.target.value ? ajustar({ formato: e.target.value }) : ir('ajustes')) },
-          N.FORMATOS.map((x) => h('option', { value: x.plantilla, selected: x.plantilla === A.formato }, N.carpeta(x.plantilla, contexto(f)).join('\\'))),
-          !fmt && h('option', { value: A.formato, selected: true }, N.carpeta(A.formato, contexto(f)).join('\\')), h('option', { value: '' }, t('Crear otro formato…')))),
+          N.FORMATOS.map((x) => h('option', { value: x.plantilla, selected: x.plantilla === A.formato }, N.carpeta(x.plantilla, contexto(f)).join(SEP()))),
+          !fmt && h('option', { value: A.formato, selected: true }, N.carpeta(A.formato, contexto(f)).join(SEP())), h('option', { value: '' }, t('Crear otro formato…')))),
         /\{event[o]?\}/.test(A.formato + A.nombreArchivo) && h('label', {}, h('span', {}, t('Evento')), h('input', { class: 'campo', id: 'evento', value: S.evento, maxlength: 80, placeholder: t('Ej.: Cumpleaños en la playa'), oninput: (e) => { S.evento = e.target.value; pintarDestino(); } }))),
       h('section', {}, h('h3', {}, t('Así va a quedar')), arbol(l, f)),
       h('section', { class: 'campos' },
@@ -293,7 +323,7 @@ function pintarDestino() {
         h('label', { class: 'casilla' }, h('input', { type: 'checkbox', id: 'pordia', checked: A.fechaCarpeta === 'captura', onchange: (e) => ajustar({ fechaCarpeta: e.target.checked ? 'captura' : 'importacion' }) }), t('Una carpeta por cada día de fotos'))),
       !f.propia && h('label', { class: 'casilla' }, h('input', { type: 'checkbox', id: 'auto', checked: f.auto, onchange: (e) => intentar('ajustarDispositivo', f.id, { auto: e.target.checked }) }), t('Importar solo al conectar este dispositivo'))),
     h('footer', {}, falta && h('p', { class: 'suave' }, falta),
-      h('button', { class: 'boton principal', id: 'importar', disabled: !!falta || !!E.trabajando, onclick: empezar }, l.length ? t('Importar {0} ({1})', cuantos(l.length, t('archivo'), t('archivos')), peso(total)) : t('Importar'))));
+      h('button', { class: 'boton principal', id: 'importar', disabled: !!falta || !!E.trabajando, onclick: () => empezar() }, l.length ? t('Importar {0} ({1})', cuantos(l.length, t('archivo'), t('archivos')), peso(total)) : t('Importar'))));
   z.querySelector('.cuerpo').scrollTop = alto;
   if (foco && z.querySelector('#' + CSS.escape(foco))) { const x = z.querySelector('#' + CSS.escape(foco)); x.focus({ preventScroll: true }); if (x.id === 'evento') x.setSelectionRange(cur, cur); }
 }
@@ -318,8 +348,12 @@ function arbol(l, f) {
 }
 
 /* ---------- Importación ---------- */
-async function empezar() {
-  const l = elegidos().map((a) => a.id);
+async function empezar(archivos = elegidos()) {
+  if (E.trabajando || S.progreso) return avisar(t('Ya hay una importación en curso.'));
+  const falta = $('#destino').falta;
+  if (falta && (archivos.length === 0 || falta !== t('Selecciona al menos un archivo.'))) return avisar(falta);
+  if (S.vista !== 'fuente') { S.vista = 'fuente'; pintar(); }
+  const l = archivos.map((a) => a.id);
   S.fin = null; S.progreso = { fase: 'preparando', hechos: 0, total: l.length, bytes: 0, bytesTotal: 0, ms: 0 };
   $('#destino').replaceChildren(); pintarDestino();
   try { await pedir('importar', S.fuente, l, S.evento); } catch { S.progreso = null; pintarDestino(); }
@@ -342,7 +376,7 @@ function abrirHojas(z, x) {
 function pintarProgreso(z) {
   const p = S.progreso;
   if (!z.querySelector('#cifra')) {
-    z.replaceChildren(h('div', { class: 'cuerpo' }, h('h2', {}, t('Copiando al PC')), h('div', { class: 'progreso' }, diafragma('img/zorro.webp', 'zorro'), h('p', { class: 'cifra', id: 'cifra' }), h('p', { id: 'van' }),
+    z.replaceChildren(h('div', { class: 'cuerpo' }, h('h2', {}, t('Copiando al computador')), h('div', { class: 'progreso' }, diafragma('img/zorro.webp', 'zorro'), h('p', { class: 'cifra', id: 'cifra' }), h('p', { id: 'van' }),
       h('dl', { class: 'datos' }, [t('Archivo'), t('Copiado'), t('Velocidad'), t('Falta')].flatMap((x, i) => [h('dt', {}, x), h('dd', { id: 'p' + i })])))),
     h('footer', {}, h('p', { class: 'suave' }, t('No desconectes el dispositivo.')), h('button', { class: 'boton', onclick: () => intentar('cancelar') }, t('Cancelar'))));
   }
@@ -365,7 +399,7 @@ function pintarFin(z) {
     h('h2', { style: 'font-size:24px' }, r.cancelado ? t('Importación cancelada') : mal ? t('Terminó con problemas') : r.copiados ? t('Tus archivos están listos') : t('Ya tenías todo copiado')),
     r.cancelado && h('p', { class: 'suave' }, t('Lo que alcanzó a copiarse quedó guardado. Lo demás sigue en el dispositivo.')),
     r.expulsado && h('p', {}, t('Dispositivo extraído. Ya puedes desconectarlo.')),
-    r.expulsado === false && h('p', { class: 'suave' }, t('Windows no permitió extraer el dispositivo. Usa el botón Extraer antes de desconectarlo.')),
+    r.expulsado === false && h('p', { class: 'suave' }, t('No se pudo extraer el dispositivo. Usa el botón Extraer antes de desconectarlo.')),
     h('dl', { class: 'datos' }, [[t('Fotos'), por.img], [t('RAW'), por.raw], [t('Videos'), por.video], [t('Ya estaban'), r.repetidos]].filter(([, n]) => n).flatMap(([a, n]) => [h('dt', {}, a), h('dd', {}, num(n))]),
       h('dt', {}, t('Copiado')), h('dd', {}, t('{0} en {1}', peso(r.bytes), tiempo(r.ms))), E.ajustes.verificar && r.copiados > 0 && [h('dt', {}, t('Verificación')), h('dd', {}, t('Copias idénticas al original'))]),
     mal > 0 && h('ul', { class: 'errores' }, r.errores.slice(0, 50).map((e) => h('li', {}, h('b', {}, e.nombre), e.motivo))))),
@@ -377,44 +411,35 @@ function pintarFin(z) {
 
 /* ---------- Visor ---------- */
 let V = null;
-function abrirVisor(id) { V = { l: visibles(), foco: document.activeElement }; V.i = V.l.findIndex((a) => a.id === id); $('#visor').hidden = false; pintarVisor(); }
-function cerrarVisor() { const f = V?.foco; V = null; $('#visor').hidden = true; $('#visor').replaceChildren(); f?.isConnected && f.focus(); }
+function abrirVisor(id) { V = { l: todasFichas(), foco: document.activeElement }; V.i = V.l.findIndex((g) => g.some((a) => a.id === id)); if (V.i < 0) { V = null; return; } $('#visor').hidden = false; pintarVisor(); }
+// Sin esto el video seguiría abierto y el sistema no dejaría extraer la cámara.
+function soltarVideo() { const v = $('#visor video'); if (v) { v.pause(); v.onerror = null; v.removeAttribute('src'); v.load(); } }
+function cerrarVisor() { soltarVideo(); const f = V?.foco; V = null; $('#visor').hidden = true; $('#visor').replaceChildren(); f?.isConnected && f.focus(); }
 function mover(n) { const i = V.i + n; if (i >= 0 && i < V.l.length) { V.i = i; pintarVisor(); } }
 function pintarVisor() {
-  const a = V.l[V.i], src = `synccam://media/${a.id}`;
+  soltarVideo();
+  const g = V.l[V.i], [a] = g, src = `synccam://media/${a.id}`;
   const falla = () => m.replaceWith(h('p', {}, a.tipo === 'video' ? t('Este formato de video no se reproduce aquí. Ábrelo con tu programa.') : t('No hay vista previa para este archivo. Ábrelo con tu programa.')));
   const m = a.tipo === 'video' ? h('video', { src, controls: true, autoplay: true, onerror: falla, onloadedmetadata: () => { if (!m.videoWidth) falla(); } }) : h('img', { src, alt: a.nombre, onerror: falla });
-  const lista = h('dl', { class: 'datos' }, h('dt', {}, t('Fecha')), h('dd', {}, new Date(a.fecha).toLocaleString(I.region(), { dateStyle: 'medium', timeStyle: 'short' })), h('dt', {}, t('Tamaño')), h('dd', {}, peso(a.tamano)));
+  const lista = h('dl', { class: 'datos' }, h('dt', {}, t('Fecha')), h('dd', {}, new Date(a.fecha).toLocaleString(I.region(), { dateStyle: 'medium', timeStyle: 'short' })), h('dt', {}, t('Tamaño')), h('dd', {}, peso(g.reduce((s, x) => s + x.tamano, 0))));
   const sel = h('button', { class: 'boton', id: 'vsel', onclick: alternar });
   $('#visor').replaceChildren(
     h('div', { class: 'escena' }, m, h('button', { class: 'lado previo', 'aria-label': t('Anterior'), hidden: V.i === 0, onclick: () => mover(-1) }, icono('izq', 28)), h('button', { class: 'lado proximo', 'aria-label': t('Siguiente'), hidden: V.i === V.l.length - 1, onclick: () => mover(1) }, icono('der', 28))),
-    h('div', { class: 'ficha' }, h('div', {}, h('h2', {}, a.nombre), h('p', { class: 'suave' }, t('{0} de {1}', num(V.i + 1), num(V.l.length)))), lista,
+    h('div', { class: 'ficha' }, h('div', {}, h('h2', {}, g.length > 1 ? `${a.nombre.replace(/\.[^.]+$/, '')} (RAW + JPG)` : a.nombre), h('p', { class: 'suave' }, t('{0} de {1}', num(V.i + 1), num(V.l.length)))), lista,
       h('div', { class: 'acciones' }, sel, h('button', { class: 'boton', onclick: () => intentar('abrir', a.id) }, t('Abrir con tu programa')), h('button', { class: 'boton', onclick: () => intentar('mostrar', a.id) }, t('Mostrar en su carpeta')), h('button', { class: 'boton', onclick: cerrarVisor }, t('Cerrar')))));
   rotular(); sel.focus();
   synccam.datos(a.id).then((r) => {
-    if (!r.ok || V?.l[V.i] !== a) return;
+    if (!r.ok || V?.l[V.i] !== g) return;
     const d = r.valor, seg = /^\d*\.?\d+$/.test(d.velocidad) ? `${d.velocidad} s` : d.velocidad && `${d.velocidad} s`;
     for (const [x, v] of [[t('Cámara'), d.camara], [t('Lente'), d.lente], [t('Apertura'), a.tipo !== 'video' && d.apertura && `f/${d.apertura}`], [t('Obturación'), a.tipo !== 'video' && seg], [t('ISO'), d.iso], [t('Focal'), d.focal], [t('Dimensiones'), d.ancho && `${d.ancho} × ${d.alto}`], [t('Duración'), a.tipo === 'video' && d.duracion && (/^[\d.]+( s)?$/.test(d.duracion) ? tiempo(parseFloat(d.duracion) * 1000) : d.duracion)], [t('Cuadros'), d.cuadros && t('{0} por segundo', d.cuadros)]]) if (v) lista.append(h('dt', {}, x), h('dd', {}, v));
   });
 }
-function alternar() { const a = V.l[V.i]; marcar([a], !S.sel.has(a.id)); rotular(); }
-function rotular() { const si = S.sel.has(V.l[V.i].id), b = $('#vsel'); b.textContent = si ? t('Quitar de la selección') : t('Seleccionar'); b.classList.toggle('principal', !si); }
-document.addEventListener('keydown', (e) => {
-  if ($('dialog')) return;
-  if (V) {
-    if (e.key === 'Escape') cerrarVisor();
-    else if (e.target.tagName === 'VIDEO') return;
-    else if (e.key === 'ArrowLeft') mover(-1); else if (e.key === 'ArrowRight') mover(1);
-    else if (e.key === 'Tab') { const b = [...$('#visor').querySelectorAll('button:not([hidden]),video')], i = b.indexOf(document.activeElement); e.preventDefault(); b[(i + (e.shiftKey ? -1 : 1) + b.length) % b.length].focus(); return; }
-    else return;
-    e.preventDefault();
-  } else if (e.ctrlKey && e.key.toLowerCase() === 'a' && S.vista === 'fuente' && !/^(text)$/.test(e.target.type || '')) { e.preventDefault(); marcar(visibles(), true); }
-});
-
+function alternar() { const g = V.l[V.i]; marcar(g, !marcada(g)); rotular(); }
+function rotular() { const si = marcada(V.l[V.i]), b = $('#vsel'); b.textContent = si ? t('Quitar de la selección') : t('Seleccionar'); b.classList.toggle('principal', !si); }
 /* ---------- Historial ---------- */
 function pintarHistorial(c) {
   c.replaceChildren(h('div', { class: 'pagina' }, h('h1', {}, t('Importaciones')),
-    E.importaciones.length ? E.importaciones.map((i) => h('div', { class: 'registro' }, h('div', {}, h('b', { class: 'corta' }, i.carpetas[0].split('\\').pop()), h('p', { class: 'suave corta', title: i.carpetas[0] }, i.carpetas[0]),
+    E.importaciones.length ? E.importaciones.map((i) => h('div', { class: 'registro', 'data-importacion': i.id }, h('div', {}, h('b', { class: 'corta' }, i.carpetas[0].split(/[\\/]/).pop()), h('p', { class: 'suave corta', title: i.carpetas[0] }, i.carpetas[0]),
       h('p', { class: 'suave' }, `${i.dispositivo}, ${new Date(i.fecha).toLocaleString(I.region(), { dateStyle: 'medium', timeStyle: 'short' })}`),
       h('p', {}, `${cuantos(i.copiados, t('archivo copiado'), t('archivos copiados'))} (${peso(i.bytes)})${i.repetidos ? t(', {0} ya estaban', num(i.repetidos)) : ''}${i.errores ? t(', {0} con problemas', num(i.errores)) : ''}`)),
     h('button', { class: 'boton', onclick: () => intentar('abrirImportacion', i.id) }, t('Abrir carpeta'))))
@@ -432,16 +457,20 @@ function pintarAjustes(c) {
   const si = (k, x, s) => h('label', { class: 'opcion' }, h('input', { type: 'checkbox', id: 's-' + k, checked: A[k], onchange: (e) => ajustar({ [k]: e.target.checked }) }), h('span', {}, h('b', {}, x), s && h('small', {}, s)));
   const lista = (k, x, ops, s) => h('label', { class: 'opcion' }, h('span', {}, h('b', {}, x), s && h('small', {}, s)), h('select', { class: 'campo', id: 's-' + k, onchange: (e) => ajustar({ [k]: e.target.value }) }, ops.map(([v, n]) => h('option', { value: v, selected: A[k] === v }, n))));
   const propio = !N.FORMATOS.some((f) => f.plantilla === A.formato);
-  const campo = h('input', { class: 'campo', id: 's-formato', value: verFormato(A.formato), 'aria-label': t('Formato propio'), spellcheck: 'false', oninput: () => { muestra.textContent = N.carpeta(campo.value, ctx).join('\\'); }, onchange: () => ajustar({ formato: guardarFormato(campo.value) }) });
-  const muestra = h('b', {}, N.carpeta(A.formato, ctx).join('\\'));
+  const campo = h('input', { class: 'campo', id: 's-formato', value: verFormato(A.formato), 'aria-label': t('Formato propio'), spellcheck: 'false', oninput: () => { muestra.textContent = N.carpeta(campo.value, ctx).join(SEP()); }, onchange: () => ajustar({ formato: guardarFormato(campo.value) }) });
+  const muestra = h('b', {}, N.carpeta(A.formato, ctx).join(SEP()));
   const pieza = (ficha, n) => h('button', { class: 'boton', onclick: () => { const p = campo.selectionStart ?? campo.value.length; campo.setRangeText(ficha, p, campo.selectionEnd ?? p, 'end'); campo.dispatchEvent(new Event('input')); ajustar({ formato: guardarFormato(campo.value) }); campo.focus(); } }, n);
   const sub = (k, x) => h('label', {}, h('span', {}, x), h('input', { class: 'campo', id: 's-' + k, value: A[k], spellcheck: 'false', onchange: (e) => ajustar({ [k]: e.target.value.trim() || { subVideos: 'videos', subImg: 'img', subRaw: 'img/raw' }[k] }) }));
   c.replaceChildren(h('div', { class: 'pagina' }, h('h1', {}, t('Ajustes')),
     h('section', { class: 'seccion', style: 'box-shadow:none;padding-top:0' }, h('h2', {}, t('Nombre de la carpeta')),
-      h('div', { class: 'formatos' }, N.FORMATOS.map((f) => h('label', {}, h('input', { type: 'radio', name: 'fmt', id: 'f-' + f.id, checked: f.plantilla === A.formato, onchange: () => ajustar({ formato: f.plantilla }) }), h('span', { class: 'corta' }, h('b', { class: 'corta' }, N.carpeta(f.plantilla, ctx).join('\\')), h('small', {}, t(f.nombre)))))),
+      h('div', { class: 'formatos' }, N.FORMATOS.map((f) => h('label', {}, h('input', { type: 'radio', name: 'fmt', id: 'f-' + f.id, checked: f.plantilla === A.formato, onchange: () => ajustar({ formato: f.plantilla }) }), h('span', { class: 'corta' }, h('b', { class: 'corta' }, N.carpeta(f.plantilla, ctx).join(SEP())), h('small', {}, t(f.nombre)))))),
       h('div', { class: 'campos' }, h('h3', {}, propio ? t('Tu formato, en uso') : t('O arma el tuyo')), campo,
         h('div', { class: 'piezas' }, [[t('{AAAA}'), t('Año')], ['{MM}', t('Mes')], ['{DD}', t('Día')], ['{HH}', t('Hora')], [t('{evento}'), t('Evento')], [t('{dispositivo}'), t('Dispositivo')], [t('{modelo}'), t('Modelo')], ['/', t('Subcarpeta')]].map((p) => pieza(...p))),
         h('p', { class: 'suave' }, t('Va a quedar como '), muestra))),
+    h('section', { class: 'seccion' }, h('h2', {}, t('Cómo ver tus archivos')), h('div', {},
+      si('agruparPares', t('Juntar RAW y JPG de la misma toma'), t('Se ven como una sola foto y se seleccionan a la vez.')),
+      lista('orden', t('Orden'), [['nuevas', t('Primero lo más nuevo')], ['antiguas', t('Primero lo más antiguo')]]),
+      lista('alLeer', t('Al leer un dispositivo'), [['nuevos', t('Seleccionar lo que falta importar')], ['nada', t('No seleccionar nada')]]))),
     h('section', { class: 'seccion' }, h('h2', {}, t('Dónde va cada cosa')), h('div', { class: 'tres' }, sub('subVideos', t('Videos')), sub('subImg', t('Fotos')), sub('subRaw', t('RAW'))),
       h('div', {}, lista('fechaCarpeta', t('Fecha de la carpeta'), [['importacion', t('El día en que importas')], ['captura', t('El día en que se tomó cada foto')]]),
         lista('nombreArchivo', t('Nombre de los archivos'), N.ARCHIVOS.map((x) => [x.plantilla, N.archivo(x.plantilla, ctx, 'DSC01234.ARW')])),
@@ -453,8 +482,10 @@ function pintarAjustes(c) {
           h('button', { class: 'boton', onclick: async () => { const r = await intentar('elegirCarpeta', t('Elige dónde guardar la segunda copia')); if (r) ajustar({ respaldo: r }); } }, A.respaldo ? t('Cambiar') : t('Elegir carpeta'))))),
     h('section', { class: 'seccion' }, h('h2', {}, t('Al conectar y al terminar')), h('div', {},
       lista('alConectar', t('Cuando conectes un dispositivo'), [['mostrar', t('Abrir SyncCam y mostrar los archivos')], ['avisar', t('Solo avisarme')], ['nada', t('No hacer nada')]]),
-      si('iniciarConWindows', t('Iniciar con Windows'), t('Queda junto al reloj, atenta a tu cámara.')), si('bandeja', t('Seguir atenta al cerrar la ventana')),
+      si('iniciarConWindows', t('Iniciar con el computador'), t('Queda junto al reloj, atenta a tu cámara.')), si('bandeja', t('Seguir atenta al cerrar la ventana')),
+      si('despierto', t('Mantener el equipo despierto mientras copia')), si('sonido', t('Avisar con un sonido al terminar')),
       si('abrirAlTerminar', t('Abrir la carpeta al terminar')), si('expulsarAlTerminar', t('Extraer el dispositivo al terminar')))),
+    seccionAtajos(),
     h('p', { class: 'suave' }, `SyncCam ${E.version}`)));
   c.querySelector('.pagina').scrollTop = arriba;
   if (foco) document.getElementById(foco)?.focus({ preventScroll: true });
@@ -482,6 +513,14 @@ function preguntarSalir() {
   document.body.append(d); d.showModal();
 }
 
+// Dos notas suaves, hechas aquí mismo para no cargar un archivo de audio.
+function sonar(bien) {
+  const c = new AudioContext(), v = c.createGain(); v.connect(c.destination);
+  v.gain.setValueAtTime(0.0001, c.currentTime); v.gain.exponentialRampToValueAtTime(0.12, c.currentTime + 0.03); v.gain.exponentialRampToValueAtTime(0.0001, c.currentTime + 0.7);
+  (bien ? [659, 988] : [392, 330]).forEach((f, i) => { const o = c.createOscillator(); o.frequency.value = f; o.connect(v); o.start(c.currentTime + i * 0.13); o.stop(c.currentTime + 0.75); });
+  setTimeout(() => c.close(), 1200);
+}
+
 /* ---------- Arranque ---------- */
 function pintar() { pintarLateral(); pintarCentro(); pintarDestino(); }
 synccam.en('estado', (e) => {
@@ -489,26 +528,21 @@ synccam.en('estado', (e) => {
   if (!antes) return;
   for (const id of S.datos.keys()) if (!e.fuentes.some((f) => f.id === id) && !S.progreso) S.datos.delete(id);
   const f = fuente();
+  if (!f && S.vista === 'equipo') S.vista = 'fuente';
+  if (['agruparPares', 'orden'].some((k) => antes.ajustes[k] !== e.ajustes[k])) document.querySelector('#centro').dataset.firma = '';
   if (!f && !S.progreso && !S.fin) { S.fuente = null; if (V) cerrarVisor(); if (e.fuentes[0] && !e.fuentes[0].ausente && S.vista === 'fuente') return abrirFuente(e.fuentes[0].id); }
   else if (f && !f.ausente && S.datos.has(f.id) && S.datos.get(f.id).firma !== firma(f) && !S.progreso) return abrirFuente(f.id);
   pintarLateral(); pintarDestino();
   const g = antes.fuentes.find((x) => x.id === f?.id);
-  if (S.vista !== 'fuente' || !f || g?.nombre !== f.nombre) pintarCentro();
+  if (S.vista !== 'fuente' || !f || g?.nombre !== f.nombre || ['agruparPares', 'orden'].some((k) => antes.ajustes[k] !== e.ajustes[k])) pintarCentro();
 });
 synccam.en('enfocar', (id) => { if (!S.progreso && E?.fuentes.some((f) => f.id === id)) abrirFuente(id); });
 synccam.en('escaneo', ({ id, n }) => { const d = S.datos.get(id); if (d?.leyendo != null) { d.leyendo = n; const p = $('#leyendo'); if (S.fuente === id && p) p.textContent = t('{0} encontrados', num(n)); } });
-synccam.en('progreso', (p) => { S.progreso = p; S.fin = null; if (S.vista === 'fuente') pintarDestino(); });
+synccam.en('progreso', (p) => { S.progreso = p; if (p) S.fin = null; if (S.vista === 'fuente') pintarDestino(); });
 synccam.en('fin', (r) => {
   S.progreso = null; S.enVista = null; S.fin = r;
+  if (E.ajustes.sonido && !r.cancelado) sonar(r.errores.length === 0);
   const ids = new Set(r.importados), d = S.datos.get(r.fuente);
   for (const a of d?.archivos || []) if (ids.has(a.id)) { a.importado = true; S.sel.delete(a.id); }
   pintar();
 });
-(async () => {
-  E = await pedir('estado');
-  I.usar(E.ajustes.idioma);
-  pintarBarra();
-  const previa = sessionStorage.getItem('fuente');
-  const f = E.fuentes.find((x) => x.id === previa && !x.ausente) || E.fuentes.find((x) => !x.ausente);
-  if (f) abrirFuente(f.id); else pintar();
-})();

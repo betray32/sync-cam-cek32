@@ -55,12 +55,19 @@ async function copiar(origen, destino, { tamano, fecha, verificar, senal, bytes 
 
 function explicar(e) {
   if (e.code === 'ENOSPC') return t('No queda espacio en el destino.');
-  if (e.code === 'EACCES' || e.code === 'EPERM') return t('Windows no permite escribir en esa carpeta.');
+  if (e.code === 'EACCES' || e.code === 'EPERM') return t('No hay permiso para escribir en esa carpeta.');
   if (e.code === 'ENOENT') return t('El archivo ya no está en el dispositivo.');
   return e.message;
 }
 
-async function importar({ fuente, archivos, ajustes, evento, dispositivo, almacen, leerDatos, avance, senal }) {
+const dentroDe = (ruta, raiz) => { const r = path.relative(path.resolve(raiz).toLowerCase(), path.resolve(ruta).toLowerCase()); return !r || (!r.startsWith('..') && !path.isAbsolute(r)); };
+
+async function importar({ fuente, archivos, ajustes, evento, dispositivo, almacen, leerDatos, avance, senal, protegidas = [] }) {
+  // Las letras cambian: el destino guardado puede ser hoy una tarjeta de la cámara.
+  const intocables = [...protegidas, ...(fuente.propia ? [] : (fuente.tarjetas || []).map((c) => c.raiz))];
+  for (const d of [ajustes.raiz, ajustes.respaldo].filter(Boolean)) {
+    if (intocables.some((r) => dentroDe(d, r))) throw new Error(t('{0} ahora es parte de la cámara. Elige otra carpeta para no escribir en ella.', d));
+  }
   const inicio = Date.now();
   const lista = N.filtrarPares(archivos, ajustes.pares);
   const total = lista.reduce((s, a) => s + a.tamano, 0);

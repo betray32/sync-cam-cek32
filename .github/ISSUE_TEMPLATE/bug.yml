@@ -11,5 +11,5 @@ body:
     attributes: { label: Camera or drive, placeholder: "Sony a7 IV, two SD cards, USB mode Mass Storage" }
   - type: input
     id: version
-    attributes: { label: SyncCam and Windows version, description: The SyncCam version is at the bottom of Settings. }
+    attributes: { label: SyncCam and system version, description: The SyncCam version is at the bottom of Settings. }
     validations: { required: true }

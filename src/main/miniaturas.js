@@ -2,14 +2,17 @@ const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
 const { nativeImage } = require('electron');
-const { ExifTool, exiftoolPath } = require('exiftool-vendored');
 
 const fsp = fs.promises;
 let et;
-const exiftool = () => (et ??= new ExifTool({
-  maxProcs: 3, taskTimeoutMillis: 20000,
-  exiftoolPath: async () => (await exiftoolPath()).replace(/app\.asar(?!\.unpacked)/, 'app.asar.unpacked'),
-}));
+// Se carga recién al usarla: así la ventana aparece antes.
+const exiftool = () => {
+  if (!et) {
+    const { ExifTool, exiftoolPath } = require('exiftool-vendored');
+    et = new ExifTool({ maxProcs: 3, taskTimeoutMillis: 20000, exiftoolPath: async () => (await exiftoolPath()).replace(/app\.asar(?!\.unpacked)/, 'app.asar.unpacked') });
+  }
+  return et;
+};
 
 function cola(limite) {
   let activos = 0; const espera = [];
@@ -76,7 +79,7 @@ class Miniaturas {
       return destino;
     }));
   }
-  async datos(ruta) { return exiftool().read(ruta); }
+  async datos(ruta, args) { return args ? exiftool().read(ruta, { readArgs: args }) : exiftool().read(ruta); }
   async fechaYModelo(ruta, a) {
     try {
       const t = await exiftool().read(ruta);

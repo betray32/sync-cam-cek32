@@ -1,5 +1,6 @@
 const fs = require('node:fs');
 const path = require('node:path');
+const { raizDe } = require('./dispositivos');
 
 const POR_DEFECTO = {
   idioma: 'en',
@@ -18,9 +19,16 @@ const POR_DEFECTO = {
   iniciarConWindows: false,
   bandeja: true,
   tamano: 180,
+  agruparPares: true, // RAW y JPG de la misma toma en una sola ficha
+  orden: 'nuevas', // 'antiguas'
+  alLeer: 'nuevos', // qué queda seleccionado: 'nuevos' | 'nada'
+  sonido: false,
+  despierto: true, // no dejar que el equipo se suspenda mientras copia
   dispositivos: {}, // id -> { alias, auto }
   carpetas: [],
 };
+
+const MARCADO = '*'; // el usuario dijo que ya lo tenía
 
 function leer(ruta, base) {
   try { return JSON.parse(fs.readFileSync(ruta, 'utf8')); } catch { return base; }
@@ -49,13 +57,18 @@ class Almacen {
   guardarHistorial() {
     escribir(this.fHistorial, { importaciones: this.importaciones.slice(0, 200), copiados: [...this.copiados] });
   }
+  marcar(lista, si) {
+    for (const a of lista) if (si) { if (!this.copiados.has(Almacen.clave(a))) this.copiados.set(Almacen.clave(a), MARCADO); } else this.copiados.delete(Almacen.clave(a));
+    this.guardarHistorial();
+  }
   static clave(a) { return `${a.nombre}|${a.tamano}|${Math.floor(a.fecha / 2000)}`; }
   // Cuenta como importado si la copia sigue ahí, o si su disco no está conectado.
   async importado(a) {
     const destino = this.copiados.get(Almacen.clave(a));
     if (!destino) return false;
+    if (destino === MARCADO) return true;
     try { return (await fs.promises.stat(destino)).size === a.tamano; } catch {
-      return !fs.existsSync(path.parse(destino).root);
+      return !fs.existsSync(raizDe(destino));
     }
   }
 }

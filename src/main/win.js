@@ -1,0 +1,86 @@
+const { ejecutar } = require('./ps');
+
+// Un solo proceso vigila las unidades. Espera los avisos de Windows en vez de
+// preguntar a cada rato, y solo lee los detalles cuando algo cambió.
+const VIGIA = `
+$padre=[int]$env:SC_PADRE; $antes=''; $shell=New-Object -ComObject Shell.Application; $rapido=0; $vuelta=0; $mtp=@()
+$q=New-Object System.Management.ManagementEventWatcher 'SELECT * FROM Win32_DeviceChangeEvent'; $q.Options.Timeout=[TimeSpan]::FromSeconds(6)
+while(Get-Process -Id $padre){
+  $firma=@()
+  foreach($d in [IO.DriveInfo]::GetDrives()){
+    if($d.DriveType -eq 'Removable'){ $firma+="$($d.Name)$($d.IsReady)" } elseif($d.DriveType -eq 'Fixed'){ $firma+=$d.Name }
+  }
+  if($vuelta%5 -eq 0 -or $rapido%4 -eq 1){
+    $mtp=@()
+    foreach($i in $shell.NameSpace(17).Items()){
+      if(-not $i.IsFileSystem -and $i.IsFolder -and $i.Path -match 'usb#|wpdbusenum|swd#'){ $mtp+=@{ruta=$i.Path;nombre=$i.Name} }
+    }
+  }
+  $f=(@($firma)+@($mtp | ForEach-Object { $_.ruta })) -join '|'
+  if($f -ne $antes){
+    $antes=$f; $usb=@{}; $pnp=@{}; $discos=@{}; $e='root/Microsoft/Windows/Storage'
+    foreach($k in Get-CimInstance -Namespace $e -ClassName MSFT_Disk){ $discos[[int]$k.Number]=$k }
+    foreach($p in Get-CimInstance -Namespace $e -ClassName MSFT_Partition){
+      if([int]$p.DriveLetter){
+        $l="$($p.DriveLetter):"; $k=$discos[[int]$p.DiskNumber]; $c=([string]$k.Path -replace '^[^a-z]+','').Split('#')
+        if($c.Length -ge 3){ $pnp[$l]=($c[0..2] -join [char]92).ToUpper() }
+        if([int]$k.BusType -in 4,7,12,13){ $usb[$l]=1 }
+      }
+    }
+    $u=@()
+    foreach($v in Get-CimInstance Win32_LogicalDisk){
+      if($v.DriveType -notin 2,3 -or -not $v.Size){continue}
+      $u+=@{letra=$v.DeviceID;raiz=$v.DeviceID+[char]92;tipo=[int]$v.DriveType;nombre=[string]$v.VolumeName;serie=[string]$v.VolumeSerialNumber;pnp=[string]$pnp[$v.DeviceID];total=[double]$v.Size;libre=[double]$v.FreeSpace;usb=[bool]($usb[$v.DeviceID] -or $v.DriveType -eq 2)}
+    }
+    @{unidades=@($u);mtp=@($mtp)} | ConvertTo-Json -Compress -Depth 4
+  }
+  if($rapido -gt 0){ $rapido--; Start-Sleep -Milliseconds 500; continue }
+  $vuelta++; $r=[Diagnostics.Stopwatch]::StartNew()
+  try{ $null=$q.WaitForNextEvent(); $rapido=16 }catch{ if($r.ElapsedMilliseconds -lt 1000){ Start-Sleep 2 } }
+}`;
+
+const EXPULSAR = `
+$letras=$env:SC_LETRAS -split ','
+if($env:SC_FIJO){
+  Add-Type -Namespace SC -Name Cfg -MemberDefinition '[DllImport("cfgmgr32.dll",CharSet=CharSet.Unicode)]public static extern int CM_Locate_DevNodeW(out uint d,string id,uint f);[DllImport("cfgmgr32.dll")]public static extern int CM_Get_Parent(out uint p,uint d,uint f);[DllImport("cfgmgr32.dll",CharSet=CharSet.Unicode)]public static extern int CM_Request_Device_EjectW(uint d,out int v,System.Text.StringBuilder n,int l,uint f);'
+  $num=(Get-Partition -DriveLetter $letras[0].Substring(0,1)).DiskNumber
+  $id=if($num -ne $null){ (Get-CimInstance Win32_DiskDrive -Filter "Index=$num").PNPDeviceID }
+  if($id){
+    $d=0;$p=0;$v=0
+    if([SC.Cfg]::CM_Locate_DevNodeW([ref]$d,$id,0) -eq 0 -and [SC.Cfg]::CM_Get_Parent([ref]$p,$d,0) -eq 0){
+      foreach($n in 1..3){ if([SC.Cfg]::CM_Request_Device_EjectW($p,[ref]$v,(New-Object Text.StringBuilder 260),260,0) -eq 0 -and $v -eq 0){break}; Start-Sleep -Milliseconds 700 }
+    }
+  }
+} else {
+  $s=New-Object -ComObject Shell.Application
+  foreach($l in $letras){ $s.NameSpace(17).ParseName($l+[char]92).InvokeVerb('Eject') }
+}
+$listo=$false
+foreach($n in 1..12){ Start-Sleep -Milliseconds 500; $listo=-not ($letras | Where-Object { (New-Object IO.DriveInfo $_).IsReady }); if($listo){break} }
+@{listo=$listo} | ConvertTo-Json -Compress`;
+
+// Lee sin la memoria intermedia de Windows, para medir el cable y no la RAM.
+const VELOCIDAD = `
+$b=New-Object byte[] (4MB); $n=0; $r=[Diagnostics.Stopwatch]::StartNew()
+$s=[IO.FileStream]::new($env:SC_ARCHIVO,[IO.FileMode]::Open,[IO.FileAccess]::Read,[IO.FileShare]::ReadWrite,4096,[IO.FileOptions]0x20000000)
+try{ while($r.ElapsedMilliseconds -lt 2500 -and ($k=$s.Read($b,0,$b.Length)) -gt 0){ $n+=$k } }finally{ $s.Close() }
+@{bytes=$n;ms=$r.Elapsed.TotalMilliseconds} | ConvertTo-Json -Compress`;
+
+async function uno(guion, env) { let r; await ejecutar(guion, { env, linea: (d) => { r = d; } }).fin; return r; }
+
+function vigilar(recibir) {
+  let detenido = false, proceso;
+  const iniciar = () => {
+    proceso = ejecutar(VIGIA, { linea: recibir });
+    proceso.fin.then(() => { if (!detenido) setTimeout(() => { if (!detenido) iniciar(); }, 5000); });
+  };
+  iniciar();
+  return () => { detenido = true; proceso.hijo.kill(); };
+}
+module.exports = {
+  vigilar,
+  // Las tarjetas se expulsan una a una (como en el Explorador); un disco USB se
+  // desconecta completo. Windows se niega si algún programa lo está usando.
+  expulsar: async (letras, extraible) => !!(await uno(EXPULSAR, { SC_LETRAS: letras.join(','), SC_FIJO: extraible ? '' : '1' }))?.listo,
+  velocidad: (archivo) => uno(VELOCIDAD, { SC_ARCHIVO: archivo }),
+};

@@ -7,17 +7,18 @@
 **Connect your camera. Your photos, RAW files and videos land where they belong.**
 
 ![Windows 10 and 11](https://img.shields.io/badge/Windows-10%20%7C%2011-7c5cd6?style=flat-square)
-![Version 1.0.0](https://img.shields.io/badge/version-1.0.0-35f0e0?style=flat-square)
+![macOS beta](https://img.shields.io/badge/macOS-beta-7c5cd6?style=flat-square)
+![Version 1.1.0](https://img.shields.io/badge/version-1.1.0-35f0e0?style=flat-square)
 ![English and Spanish](https://img.shields.io/badge/languages-English%20%7C%20Espa%C3%B1ol-ff7a72?style=flat-square)
 ![Proprietary license](https://img.shields.io/badge/license-proprietary-32286b?style=flat-square)
 
-<img src="docs/demo.webp" width="860" alt="SyncCam waits for a camera, shows the files from both cards, copies them and confirms the result">
+<img src="docs/demo.webp" width="860" alt="SyncCam waits for a camera, shows the files from both cards, copies them, confirms the result and shows the device details">
 
 </div>
 
 ## What it does
 
-SyncCam waits quietly next to the Windows clock. When you connect a camera, a card reader or an external drive, it opens, shows what is inside and copies what you choose into a tidy folder:
+SyncCam waits quietly next to the clock. When you connect a camera, a card reader or an external drive, it opens, shows what is inside and copies what you choose into a tidy folder:
 
 ```text
 D:\
@@ -34,10 +35,21 @@ D:\
 - Works with Mass Storage and MTP connections, card readers, USB sticks, SSDs and any folder.
 - Eject button to unplug safely.
 
+**Meet your gear**
+- A details page draws your camera and opens its lens to the aperture you use most. Hover over the chart and the blades follow.
+- Shutter count, firmware, battery at your last shot and the lens you used, when the camera records them.
+- What fills each card, and about how many more shots fit.
+- Which ISO values, focal lengths and hours of the day you shoot at.
+- A read speed test that tells you when a USB 2.0 cable is holding you back.
+
 **See before you copy**
-- Thumbnails grouped by day, including RAW files.
+- Thumbnails grouped by day, including RAW files. RAW and JPG of the same shot are stacked as one.
 - Full-size viewer with video playback and shooting data: camera, lens, aperture, shutter speed and ISO.
 - Already imported files are marked, so you only copy what is new.
+
+**Fast hands**
+- Right-click anything, from a photo to a whole day or a device, for a menu that opens right at the pointer.
+- 26 keyboard shortcuts, with a lit-up keyboard map in Settings. Press <kbd>F1</kbd> to see it.
 
 **Organized your way**
 - Eight folder name formats, plus a builder for your own with date, event, device or camera model.
@@ -46,11 +58,12 @@ D:\
 
 **Careful with your files**
 - Every copy is compared with the original using SHA-256.
-- Nothing is ever deleted from the camera, and nothing is ever overwritten on your PC.
+- Nothing is ever deleted from the camera, and nothing is ever overwritten on your computer.
+- SyncCam refuses to write to a camera card, even if it takes the drive letter of your usual destination.
 - Optional second copy to another drive.
 
 **Hands-free**
-- Automatic import per device, start with Windows, and eject when finished.
+- Automatic import per device, start with the computer, and eject when finished.
 - English and Spanish, one click apart.
 
 ## Screenshots
@@ -59,9 +72,13 @@ D:\
 | --- | --- |
 | ![Files from two cards with the destination panel](docs/library.webp) | ![Import progress shown as a camera shutter](docs/import.webp) |
 
+| Your camera, up close | Every shortcut on one keyboard |
+| --- | --- |
+| ![Device details with the camera drawing, cards and charts, using sample data](docs/device.webp) | ![Keyboard map in Settings](docs/shortcuts.webp) |
+
 ## Good to know
 
-- SyncCam is for Windows 10 and 11.
+- SyncCam runs on Windows 10 and 11. The macOS version is in beta: it reads cameras in Mass Storage mode, card readers and drives, but not MTP connections. It is not notarized by Apple, so the first time you need to allow it in System Settings, Privacy & Security.
 - Some video formats, such as 10-bit 4:2:2, may not play inside the app. They are copied normally, and one click opens them in your own player.
 - MTP connections do not show thumbnails in the grid. For the best experience, set your camera's USB mode to Mass Storage.
 

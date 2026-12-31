@@ -1,17 +1,19 @@
-const { app, BrowserWindow, Tray, Menu, Notification, ipcMain, dialog, shell, protocol, nativeImage } = require('electron');
+const { app, BrowserWindow, Tray, Menu, Notification, ipcMain, dialog, shell, protocol, nativeImage, clipboard, powerSaveBlocker } = require('electron');
 const fs = require('node:fs');
 const path = require('node:path');
 const os = require('node:os');
 const crypto = require('node:crypto');
 const { Readable } = require('node:stream');
 const { Almacen } = require('./almacen');
+const { detallar } = require('./detalles');
 const { Dispositivos, pareceCamara } = require('./dispositivos');
-const { escanear } = require('./escaner');
+const { escanear, usoDe } = require('./escaner');
 const { importar } = require('./importador');
 const { Miniaturas } = require('./miniaturas');
 const mtp = require('./mtp');
 const I = require('../shared/idiomas');
 const { t } = I;
+const MAC = process.platform === 'darwin';
 
 app.setAppUserModelId('com.cek32.synccam');
 protocol.registerSchemesAsPrivileged([{ scheme: 'synccam', privileges: { standard: true, secure: true, stream: true, supportFetchAPI: true } }]);
@@ -19,7 +21,7 @@ if (!app.requestSingleInstanceLock()) app.quit();
 else iniciar();
 
 function iniciar() {
-  let ventana, bandeja, saliendo = false, avisoBandeja = false, trabajo = null;
+  let ventana, bandeja, turnos = new Map(), saliendo = false, avisoBandeja = false, trabajo = null;
   let almacen, dispositivos, minis;
   const archivos = new Map(); // id -> archivo; la interfaz nunca maneja rutas propias
   const traidos = new Map(); // id -> ruta local de un archivo MTP
@@ -36,13 +38,13 @@ function iniciar() {
     const lista = [...dispositivos.fuentes.values(), ...almacen.ajustes.carpetas.map(carpetaComoFuente)];
     return lista.map((f) => {
       const p = almacen.ajustes.dispositivos[f.id] || {};
-      return { ...f, original: f.nombre, nombre: p.alias || (f.clase === 'camara' && !f.propia && p.modelo) || t(f.nombre), auto: !!p.auto };
+      return { ...f, original: f.nombre, nombre: p.alias || (f.clase === 'camara' && !f.propia && p.modelo) || t(f.nombre), modelo: p.modelo || null, auto: !!p.auto };
     });
   }
   const buscar = (id) => fuentes().find((f) => f.id === id);
   const estado = () => ({
     ajustes: almacen.ajustes, fuentes: fuentes(), unidades: dispositivos.unidades,
-    imagenes: app.getPath('pictures'), sistema: (process.env.SystemDrive || 'C:').toUpperCase(),
+    imagenes: app.getPath('pictures'), sistema: MAC ? '/' : (process.env.SystemDrive || 'C:').toUpperCase(), so: process.platform,
     importaciones: almacen.importaciones, trabajando: trabajo?.fuente || null, version: app.getVersion(),
   });
   const refrescar = () => enviar('estado', estado());
@@ -62,15 +64,19 @@ function iniciar() {
 
   function crearVentana(oculta) {
     ventana = new BrowserWindow({
-      width: 1360, height: 860, minWidth: 980, minHeight: 640, show: false, backgroundColor: '#1a1438', title: 'SyncCam', icon: icono('icon.ico'),
-      titleBarStyle: 'hidden', titleBarOverlay: { color: '#1a1438', symbolColor: '#c9bcf5', height: 40 },
+      width: 1360, height: 860, minWidth: 980, minHeight: 640, show: false, backgroundColor: '#1a1438', title: 'SyncCam', icon: MAC ? undefined : icono('icon.png'),
+      ...(MAC ? { titleBarStyle: 'hiddenInset', trafficLightPosition: { x: 14, y: 13 } } : { titleBarStyle: 'hidden', titleBarOverlay: { color: '#1a1438', symbolColor: '#c9bcf5', height: 40 } }),
       webPreferences: { preload: path.join(__dirname, '../preload.js'), sandbox: true, contextIsolation: true },
     });
-    ventana.removeMenu();
+    if (!MAC) ventana.removeMenu();
     ventana.loadFile(path.join(__dirname, '../renderer/index.html'));
     if (!oculta) ventana.once('ready-to-show', () => ventana.show());
     ventana.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
     ventana.webContents.on('will-navigate', (e) => e.preventDefault());
+    ventana.webContents.on('context-menu', (_, m) => { // los campos de texto usan el menú del sistema
+      if (!m.isEditable) return;
+      Menu.buildFromTemplate([{ role: 'cut', label: t('Cortar') }, { role: 'copy', label: t('Copiar') }, { role: 'paste', label: t('Pegar') }, { type: 'separator' }, { role: 'selectAll', label: t('Seleccionar todo') }]).popup({ window: ventana, x: m.x, y: m.y });
+    });
     ventana.on('close', (e) => {
       if (saliendo || !almacen.ajustes.bandeja) return;
       e.preventDefault(); ventana.hide();
@@ -113,13 +119,15 @@ function iniciar() {
     if (!ajustes.raiz) throw new Error(t('Elige primero la unidad de destino.'));
     if (ajustes.respaldo && path.resolve(ajustes.respaldo).toLowerCase() === path.resolve(ajustes.raiz).toLowerCase()) throw new Error(t('La segunda copia debe ir a una carpeta distinta del destino.'));
     const lista = ids.map((i) => archivos.get(i)).filter((a) => a && a.fuente === id);
+    const protegidas = [...dispositivos.fuentes.values()].filter((x) => x.clase === 'camara').flatMap((x) => x.letras.map((l) => (MAC ? l : l + '\\')));
+    const vigilia = ajustes.despierto ? powerSaveBlocker.start('prevent-app-suspension') : null;
     const ctrl = new AbortController();
     let terminado;
     trabajo = { ctrl, fuente: id, fin: new Promise((ok) => { terminado = ok; }) };
     refrescar();
     try {
       const r = await importar({
-        fuente: f, archivos: lista, ajustes, evento, dispositivo: f.nombre, almacen, senal: ctrl.signal,
+        fuente: f, archivos: lista, ajustes, evento, dispositivo: f.nombre, almacen, senal: ctrl.signal, protegidas,
         leerDatos: (ruta, a) => minis.fechaYModelo(ruta, a),
         avance: (e) => { enviar('progreso', { ...e, fuente: id }); ventana?.setProgressBar(e.bytesTotal ? e.bytes / e.bytesTotal : 0); },
       });
@@ -130,35 +138,47 @@ function iniciar() {
       for (const a of lista) a.importado = await almacen.importado(a);
       const limpio = !r.cancelado && !r.errores.length;
       if (limpio && ajustes.abrirAlTerminar && r.carpetas[0]) shell.openPath(r.carpetas[0]);
-      if (limpio && ajustes.expulsarAlTerminar && f.tarjetas[0]?.letra) r.expulsado = (await dispositivos.expulsar(f)).ok;
+      if (limpio && ajustes.expulsarAlTerminar && f.letras?.length) r.expulsado = (await dispositivos.expulsar(f)).ok;
       if (!ventana?.isFocused() && !r.cancelado) {
         avisar(r.errores.length ? t('La importación terminó con problemas') : t('Importación lista'), t('{0} archivos copiados desde {1}.', r.copiados, f.nombre), () => mostrar(id));
       }
       enviar('fin', { fuente: id, ...r, importados: lista.filter((a) => a.importado).map((a) => a.id) });
       return r;
+    } catch (e) {
+      enviar('progreso', null); // sin esto el panel quedaría esperando para siempre
+      throw e;
     } finally {
+      if (vigilia !== null) powerSaveBlocker.stop(vigilia);
       trabajo = null;
       terminado();
-      ventana?.setProgressBar(-1);
+      if (ventana && !ventana.isDestroyed()) ventana.setProgressBar(-1);
       refrescar();
+      dispositivos.medirEspacio().then(refrescar);
     }
+  }
+
+  async function importarSolo(id) {
+    await new Promise((ok) => setTimeout(ok, 5000)); // da tiempo a que aparezcan todas las tarjetas
+    while (trabajo) await new Promise((ok) => setTimeout(ok, 1000));
+    const g = buscar(id);
+    if (!g) return;
+    try {
+      const lista = (await leerFuente(id)).lista.filter((a) => !a.importado);
+      if (!lista.length) return;
+      avisar(t('{0}: dispositivo conectado', g.nombre), t('Importando {0} archivos nuevos.', lista.length), () => mostrar(id));
+      enviar('enfocar', id);
+      await lanzar(id, lista.map((a) => a.id), '');
+    } catch (e) { avisar(t('No se pudo importar solo'), e.message, () => mostrar(id)); }
   }
 
   async function alConectar(f, primera) {
     const g = buscar(f.id);
     if (!g) return;
     if (g.auto && almacen.ajustes.raiz) {
-      await new Promise((ok) => setTimeout(ok, 5000)); // da tiempo a que aparezcan todas las tarjetas
-      while (trabajo) await new Promise((ok) => setTimeout(ok, 1000));
-      if (!buscar(f.id)) return;
-      try {
-        const lista = (await leerFuente(f.id)).lista.filter((a) => !a.importado);
-        if (lista.length) {
-          avisar(t('{0}: dispositivo conectado', g.nombre), t('Importando {0} archivos nuevos.', lista.length), () => mostrar(f.id));
-          enviar('enfocar', f.id);
-          await lanzar(f.id, lista.map((a) => a.id), '');
-        }
-      } catch (e) { avisar(t('No se pudo importar solo'), e.message, () => mostrar(f.id)); }
+      // Las tarjetas de una cámara pueden aparecer por separado: una sola importación a la vez por equipo.
+      if (turnos.has(f.id)) { turnos.set(f.id, true); return; }
+      do { turnos.set(f.id, false); await importarSolo(f.id); } while (turnos.get(f.id));
+      turnos.delete(f.id);
       return;
     }
     if (almacen.ajustes.alConectar === 'mostrar') { if (primera) enviar('enfocar', f.id); else mostrar(f.id); }
@@ -199,7 +219,7 @@ function iniciar() {
     h('estado', estado);
     h('ajustar', (c) => {
       almacen.guardarAjustes(c);
-      if ('iniciarConWindows' in c && app.isPackaged) app.setLoginItemSettings({ openAtLogin: !!c.iniciarConWindows, args: ['--oculto'] });
+      if ('iniciarConWindows' in c && app.isPackaged) app.setLoginItemSettings({ openAtLogin: !!c.iniciarConWindows, ...(!MAC && { args: ['--oculto'] }) });
       refrescar();
     });
     h('elegirCarpeta', async (titulo) => {
@@ -231,6 +251,44 @@ function iniciar() {
     });
     h('abrir', async (id) => { const e = await shell.openPath(await local(archivos.get(id))); if (e) throw new Error(t('No hay un programa instalado para abrir este archivo.')); });
     h('mostrar', async (id) => shell.showItemInFolder(await local(archivos.get(id))));
+    h('detalles', async (id) => {
+      const f = buscar(id);
+      if (!f || f.ausente) throw new Error(t('El dispositivo ya no está conectado.'));
+      if (f.clase === 'mtp') return null;
+      if (!porFuente.has(id)) await leerFuente(id);
+      await dispositivos.medirEspacio();
+      const lista = porFuente.get(id).map((i) => archivos.get(i)).filter(Boolean);
+      const tarjetas = f.tarjetas.map((c) => ({ ...c, uso: usoDe(lista.filter((a) => a.tarjeta === c.id)) }));
+      return detallar(lista, tarjetas, (ruta, args) => minis.datos(ruta, args));
+    });
+    h('velocidad', async (id) => {
+      if (trabajo) throw new Error(t('Espera a que termine la importación.'));
+      const f = buscar(id);
+      const lista = (porFuente.get(id) || []).map((i) => archivos.get(i)).filter(Boolean).sort((a, b) => b.tamano - a.tamano);
+      if (!f || f.clase === 'mtp' || !lista.length) throw new Error(t('No hay un archivo para medir la velocidad.'));
+      const r = await dispositivos.velocidad(lista[0].ruta);
+      if (!r?.bytes) throw new Error(t('No se pudo medir la velocidad.'));
+      return r.bytes / (r.ms / 1000);
+    });
+    h('marcar', async (ids, si) => {
+      const lista = ids.map((i) => archivos.get(i)).filter(Boolean);
+      almacen.marcar(lista, !!si);
+      for (const a of lista) a.importado = !!si;
+    });
+    h('copiarTexto', async (ids, que) => {
+      const l = ids.map((i) => archivos.get(i)).filter(Boolean);
+      clipboard.writeText(l.map((a) => (que === 'ruta' ? a.ruta : a.nombre)).join('\n'));
+    });
+    h('copiarImagen', async (id) => {
+      const a = archivos.get(id), ruta = await local(a);
+      const img = nativeImage.createFromPath(a.tipo === 'raw' ? await minis.previa(a, ruta) : ruta);
+      if (img.isEmpty()) throw new Error(t('Esta imagen no se puede copiar.'));
+      clipboard.writeImage(img);
+    });
+    h('abrirTarjeta', async (id, letra) => {
+      const f = buscar(id), c = f?.tarjetas.find((x) => x.id === letra) || f?.tarjetas[0];
+      if (!c?.raiz || await shell.openPath(c.raiz)) throw new Error(t('El dispositivo ya no está conectado.'));
+    });
     h('importar', (id, ids, evento) => lanzar(id, ids, String(evento || '').slice(0, 80)));
     h('salir', () => { setImmediate(() => app.quit()); });
     h('cambiarIdioma', (i) => { almacen.guardarAjustes({ idioma: i === 'es' ? 'es' : 'en' }); I.usar(i); pintarBandeja(); setImmediate(() => ventana.webContents.reload()); });
@@ -243,6 +301,7 @@ function iniciar() {
   }
 
   app.on('second-instance', () => mostrar());
+  app.on('activate', () => mostrar()); // clic en el Dock
   app.on('window-all-closed', () => { if (!almacen.ajustes.bandeja) app.quit(); });
   app.on('before-quit', (e) => {
     saliendo = true;
@@ -259,6 +318,9 @@ function iniciar() {
     I.usar(almacen.ajustes.idioma);
     minis = new Miniaturas(path.join(dir, 'miniaturas'));
     dispositivos = new Dispositivos();
+    dispositivos.on('cambio', refrescar);
+    dispositivos.on('conectado', alConectar);
+    dispositivos.iniciar(); // en paralelo con la ventana, para ganar tiempo
     protocol.handle('synccam', async (pedido) => {
       const u = new URL(pedido.url);
       const a = archivos.get(u.pathname.slice(1));
@@ -273,13 +335,11 @@ function iniciar() {
       } catch { return new Response(null, { status: 404 }); }
     });
     canales();
-    crearVentana(process.argv.includes('--oculto'));
+    if (MAC) Menu.setApplicationMenu(Menu.buildFromTemplate([{ role: 'appMenu' }, { role: 'editMenu' }, { role: 'windowMenu' }]));
+    crearVentana(MAC ? app.getLoginItemSettings().wasOpenedAtLogin : process.argv.includes('--oculto'));
     bandeja = new Tray(nativeImage.createFromPath(icono('tray.png')).resize({ width: 16, height: 16 }));
     bandeja.setToolTip('SyncCam');
     pintarBandeja();
     bandeja.on('click', () => mostrar());
-    dispositivos.on('cambio', refrescar);
-    dispositivos.on('conectado', alConectar);
-    ventana.webContents.once('did-finish-load', () => dispositivos.iniciar());
   });
 }
