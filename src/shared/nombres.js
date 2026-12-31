@@ -10,7 +10,27 @@
     { id: 'dispositivo', nombre: 'Dispositivo y fecha', plantilla: '{dispositivo} {AAAA}{MM}{DD}' },
     { id: 'anio', nombre: 'Carpeta por año', plantilla: '{AAAA}/{AAAA}-{MM}-{DD} {evento}' },
     { id: 'anio-mes', nombre: 'Carpetas por año y mes', plantilla: '{AAAA}/{MM}/{DD}' },
+    { id: 'album', nombre: 'Álbum con el nombre que elijas', plantilla: '{evento}' },
   ];
+  // Cómo se reparte todo dentro de la carpeta. Un punto deja los archivos sueltos.
+  const ORDENES = [
+    { id: 'separado', nombre: 'videos, img, img/raw', subVideos: 'videos', subImg: 'img', subRaw: 'img/raw' },
+    { id: 'album', nombre: 'Videos sueltos, fotos, fotos/raw', subVideos: '.', subImg: 'fotos', subRaw: 'fotos/raw' },
+    { id: 'tres', nombre: 'videos, fotos, raw', subVideos: 'videos', subImg: 'fotos', subRaw: 'raw' },
+    { id: 'edicion', nombre: 'VIDEO, JPG, RAW', subVideos: 'VIDEO', subImg: 'JPG', subRaw: 'RAW' },
+    { id: 'junto', nombre: 'Todo junto, sin subcarpetas', subVideos: '.', subImg: '.', subRaw: '.' },
+  ];
+  const orden = (id) => { const { subVideos, subImg, subRaw } = ORDENES.find((o) => o.id === id); return { subVideos, subImg, subRaw }; };
+  // Estilos completos: el nombre de la carpeta y cómo se llena, de una vez.
+  const ESTILOS = [
+    { id: 'camara', nombre: 'Clásico', nota: 'Una carpeta por importación, con todo separado.', aj: { formato: 'Camara {AAAA}{MM}{DD}', fechaCarpeta: 'importacion', ...orden('separado') } },
+    { id: 'album', nombre: 'Álbum', nota: 'Tú escribes el nombre al importar. Los videos quedan a la vista.', aj: { formato: '{evento}', fechaCarpeta: 'importacion', ...orden('album') } },
+    { id: 'diario', nombre: 'Diario', nota: 'Una carpeta por cada día de fotos, ordenadas por año.', aj: { formato: '{AAAA}/{AAAA}-{MM}-{DD} {evento}', fechaCarpeta: 'captura', ...orden('tres') } },
+    { id: 'edicion', nombre: 'Para editar', nota: 'RAW, JPG y video al mismo nivel, listos para tu editor.', aj: { formato: '{AAAA}-{MM}-{DD} {evento}', fechaCarpeta: 'importacion', ...orden('edicion') } },
+    { id: 'junto', nombre: 'Todo junto', nota: 'Una sola carpeta, sin subcarpetas.', aj: { formato: 'Camara_{AAAA}{MM}{DD}', fechaCarpeta: 'importacion', ...orden('junto') } },
+  ];
+  const estiloDe = (a) => ESTILOS.find((e) => Object.keys(e.aj).every((k) => e.aj[k] === a[k]));
+  const ordenDe = (a) => ORDENES.find((o) => ['subVideos', 'subImg', 'subRaw'].every((k) => o[k] === a[k]));
   const ARCHIVOS = [
     { id: 'original', nombre: 'Nombre original', plantilla: '{nombre}' },
     { id: 'fecha', nombre: 'Fecha y nombre original', plantilla: '{AAAA}{MM}{DD}_{HH}{mm}{ss}_{nombre}' },
@@ -47,6 +67,7 @@
   }
 
   function subcarpeta(ruta, respaldo) {
+    if (String(ruta).trim() === '.') return [];
     const partes = String(ruta || '').split(/[\\/]+/).map(limpiar).filter(Boolean);
     return partes.length ? partes : respaldo.split('/');
   }
@@ -79,7 +100,7 @@
     });
   }
 
-  const api = { FORMATOS, ARCHIVOS, limpiar, expandir, carpeta, subcarpeta, archivo, filtrarPares };
+  const api = { FORMATOS, ORDENES, ordenDe, ESTILOS, estiloDe, ARCHIVOS, limpiar, expandir, carpeta, subcarpeta, archivo, filtrarPares };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else global.Nombres = api;
 })(typeof window !== 'undefined' ? window : globalThis);

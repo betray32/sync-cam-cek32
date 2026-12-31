@@ -8,7 +8,7 @@
 
 ![Windows 10 and 11](https://img.shields.io/badge/Windows-10%20%7C%2011-7c5cd6?style=flat-square)
 ![macOS beta](https://img.shields.io/badge/macOS-beta-7c5cd6?style=flat-square)
-![Version 1.1.0](https://img.shields.io/badge/version-1.1.0-35f0e0?style=flat-square)
+![Version 1.2.0](https://img.shields.io/badge/version-1.2.0-35f0e0?style=flat-square)
 ![English and Spanish](https://img.shields.io/badge/languages-English%20%7C%20Espa%C3%B1ol-ff7a72?style=flat-square)
 ![Proprietary license](https://img.shields.io/badge/license-proprietary-32286b?style=flat-square)
 
@@ -49,10 +49,13 @@ D:\
 
 **Fast hands**
 - Right-click anything, from a photo to a whole day or a device, for a menu that opens right at the pointer.
-- 26 keyboard shortcuts, with a lit-up keyboard map in Settings. Press <kbd>F1</kbd> to see it.
+- 30 keyboard shortcuts, with a lit-up keyboard map in Settings. Press <kbd>F1</kbd> to see it.
+- Scroll over an open photo to zoom in right where you point, with the percentage and a small map of where you are. Double-click for actual size.
+- Open the destination folder with one click, even while it is still copying.
 
 **Organized your way**
-- Eight folder name formats, plus a builder for your own with date, event, device or camera model.
+- Five ready-made folder styles, each with a preview of how it gets filled: classic, album, daily, for editing, or all together.
+- Nine folder name formats, plus a builder for your own with date, event, device or camera model.
 - One folder per import or one per shooting day.
 - Rename files on import, and keep both files, only the RAW or only the JPG of each pair.
 

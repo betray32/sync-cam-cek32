@@ -93,7 +93,7 @@ function pintarLateral() {
           h('button', { 'data-foco': f.id, 'aria-current': activa && 'page', onclick: () => abrirFuente(f.id) },
             icono(f.propia ? 'carpeta' : f.clase === 'disco' ? 'disco' : 'camara'), h('span', { class: 'corta' }, f.nombre, h('small', { class: 'corta', title: detalle }, detalle))),
           f.propia ? h('button', { class: 'icono', title: t('Quitar de la lista'), 'aria-label': t('Quitar {0} de la lista', f.nombre), onclick: () => intentar('quitarFuente', f.id) }, icono('x', 16))
-            : h('button', { class: 'icono', title: t('Extraer de forma segura'), 'aria-label': t('Extraer {0}', f.nombre), onclick: () => extraer(f) }, icono('expulsar', 18)));
+            : h('button', { class: 'icono', disabled: E.trabajando === f.id, title: E.trabajando === f.id ? t('Espera a que termine la importación.') : t('Extraer de forma segura'), 'aria-label': t('Extraer {0}', f.nombre), onclick: () => extraer(f) }, icono('expulsar', 18)));
       }) : h('p', { class: 'suave', style: 'padding:4px 8px' }, t('Nada conectado todavía.'))),
     h('div', { class: 'fila' }, h('button', { 'data-foco': 'agregar', onclick: agregar }, icono('mas'), t('Abrir una carpeta'))),
     boton('historial', 'reloj', t('Importaciones')), boton('ajustes', 'ajustes', t('Ajustes')));
@@ -160,7 +160,7 @@ function pintarCentro() {
     nombre.replaceWith(i); editar.remove(); i.select();
   } }, icono('lapiz', 17));
   const cabeza = (sub) => h('div', { class: 'titulo' }, h('div', {}, h('div', { style: 'display:flex;gap:6px;align-items:center' }, nombre, !f.propia && editar, f.clase !== 'mtp' && !f.ausente && h('button', { class: 'boton detalles', id: 'detalles', onclick: () => ir('equipo') }, icono('info', 16), t('Detalles'))), h('p', { class: 'suave corta' }, sub)),
-    recargar, !f.propia && h('button', { class: 'boton', onclick: () => extraer(f) }, icono('expulsar', 18), t('Extraer')));
+    recargar, !f.propia && h('button', { class: 'boton', id: 'extraer', disabled: E.trabajando === f.id, onclick: () => extraer(f) }, icono('expulsar', 18), t('Extraer')));
 
   if (f.ausente || d?.error || !d || d.leyendo != null || !d.archivos.length) {
     const [tit, p] = f.ausente ? [t('Esta carpeta no está disponible'), t('Conecta el disco donde está o quítala de la lista.')]
@@ -313,9 +313,11 @@ function pintarDestino() {
       h('button', { class: 'boton texto', id: 'otra', onclick: async () => { const r = await intentar('elegirCarpeta', t('Elige la carpeta de destino')); if (r) ajustar({ raiz: r }); } }, icono('carpeta', 18), t('Elegir otra carpeta'))),
       h('section', { class: 'campos' },
         h('label', {}, h('span', {}, t('Nombre de la carpeta')), h('select', { class: 'campo', id: 'formato', onchange: (e) => (e.target.value ? ajustar({ formato: e.target.value }) : ir('ajustes')) },
-          N.FORMATOS.map((x) => h('option', { value: x.plantilla, selected: x.plantilla === A.formato }, N.carpeta(x.plantilla, contexto(f)).join(SEP()))),
+          N.FORMATOS.map((x) => h('option', { value: x.plantilla, selected: x.plantilla === A.formato }, x.id === 'album' ? t('Un nombre que elijas') : N.carpeta(x.plantilla, contexto(f)).join(SEP()))),
           !fmt && h('option', { value: A.formato, selected: true }, N.carpeta(A.formato, contexto(f)).join(SEP())), h('option', { value: '' }, t('Crear otro formato…')))),
-        /\{event[o]?\}/.test(A.formato + A.nombreArchivo) && h('label', {}, h('span', {}, t('Evento')), h('input', { class: 'campo', id: 'evento', value: S.evento, maxlength: 80, placeholder: t('Ej.: Cumpleaños en la playa'), oninput: (e) => { S.evento = e.target.value; pintarDestino(); } }))),
+        /\{event[o]?\}/.test(A.formato + A.nombreArchivo) && h('label', {}, h('span', {}, A.formato === '{evento}' ? t('Nombre del álbum') : t('Evento')), h('input', { class: 'campo', id: 'evento', value: S.evento, maxlength: 80, placeholder: t('Ej.: Cumpleaños en la playa'), oninput: (e) => { S.evento = e.target.value; pintarDestino(); } })),
+        h('label', {}, h('span', {}, t('Orden por dentro')), h('select', { class: 'campo', id: 'dentro', onchange: (e) => { const o = N.ORDENES.find((x) => x.id === e.target.value); if (o) ajustar({ subVideos: o.subVideos, subImg: o.subImg, subRaw: o.subRaw }); else ir('ajustes'); } },
+          N.ORDENES.map((o) => h('option', { value: o.id, selected: N.ordenDe(A) === o }, t(o.nombre))), h('option', { value: '', selected: !N.ordenDe(A) }, N.ordenDe(A) ? t('Crear otro orden…') : t('A tu medida'))))),
       h('section', {}, h('h3', {}, t('Así va a quedar')), arbol(l, f)),
       h('section', { class: 'campos' },
         h('label', {}, h('span', {}, t('Fotos con RAW y JPG')), h('select', { class: 'campo', id: 'pares', onchange: (e) => ajustar({ pares: e.target.value }) },
@@ -338,6 +340,7 @@ function arbol(l, f) {
   const base = Math.min(partes.length + 1, 4), vistos = new Set();
   for (const [tipo, sub] of [['video', N.subcarpeta(A.subVideos, 'videos')], ['img', N.subcarpeta(A.subImg, 'img')], ['raw', N.subcarpeta(A.subRaw, 'img/raw')]]) {
     const k = l.filter((a) => a.tipo === tipo && (!porDia || new Date(a.fecha).setHours(0, 0, 0, 0) === dias[0])).length;
+    if (!sub.length && k) filas.push(h('li', { style: `--n:${base}`, class: 'final' }, icono(tipo === 'video' ? 'video' : 'foto', 18), h('span', { class: 'corta' }, tipo === 'video' ? t('Videos sueltos') : tipo === 'img' ? t('Fotos sueltas') : t('RAW sueltos')), h('span', {}, num(k))));
     sub.forEach((s, i) => {
       const clave = sub.slice(0, i + 1).join('/'), fin = i === sub.length - 1;
       if (!fin && vistos.has(clave)) return;
@@ -377,8 +380,10 @@ function pintarProgreso(z) {
   const p = S.progreso;
   if (!z.querySelector('#cifra')) {
     z.replaceChildren(h('div', { class: 'cuerpo' }, h('h2', {}, t('Copiando al computador')), h('div', { class: 'progreso' }, diafragma('img/zorro.webp', 'zorro'), h('p', { class: 'cifra', id: 'cifra' }), h('p', { id: 'van' }),
-      h('dl', { class: 'datos' }, [t('Archivo'), t('Copiado'), t('Velocidad'), t('Falta')].flatMap((x, i) => [h('dt', {}, x), h('dd', { id: 'p' + i })])))),
-    h('footer', {}, h('p', { class: 'suave' }, t('No desconectes el dispositivo.')), h('button', { class: 'boton', onclick: () => intentar('cancelar') }, t('Cancelar'))));
+      h('dl', { class: 'datos' }, [t('Carpeta'), t('Archivo'), t('Copiado'), t('Velocidad'), t('Falta')].flatMap((x, i) => [h('dt', {}, x), h('dd', { id: 'p' + i })])))),
+    h('footer', {}, h('p', { class: 'suave' }, t('No desconectes el dispositivo.')), 
+      h('button', { class: 'boton', id: 'verdestino', disabled: true, onclick: () => intentar('abrirDestino') }, icono('carpeta', 18), t('Abrir carpeta')),
+      h('button', { class: 'boton texto', onclick: (e) => { e.target.disabled = true; e.target.textContent = t('Cancelando…'); intentar('cancelar'); } }, t('Cancelar'))));
   }
   const x = p.bytesTotal ? Math.min(1, p.bytes / p.bytesTotal) : 0, vel = p.ms > 500 ? p.bytes / (p.ms / 1000) : 0;
   abrirHojas(z, Math.min(x, 0.999));
@@ -390,8 +395,11 @@ function pintarProgreso(z) {
   }
   z.querySelector('#cifra').textContent = `${Math.floor(x * 100)}%`;
   z.querySelector('#van').textContent = p.fase === 'preparando' ? t('Preparando la copia') : t('{0} de {1}', num(p.hechos), cuantos(p.total, t('archivo'), t('archivos')));
-  [p.nombre || '', t('{0} de {1}', peso(p.bytes), peso(p.bytesTotal)), vel ? `${peso(vel)}/s` : t('Calculando'), vel ? tiempo(((p.bytesTotal - p.bytes) / vel) * 1000) : t('Calculando')].forEach((x, i) => { z.querySelector('#p' + i).textContent = x; });
+  if (p.carpeta) z.querySelector('#verdestino').disabled = false;
+  z.querySelector('#p0').title = p.carpeta || '';
+  [p.carpeta ? nombreDe(p.carpeta) : t('Preparando'), p.nombre || '', t('{0} de {1}', peso(p.bytes), peso(p.bytesTotal)), vel ? `${peso(vel)}/s` : t('Calculando'), vel ? tiempo(((p.bytesTotal - p.bytes) / vel) * 1000) : t('Calculando')].forEach((x, i) => { z.querySelector('#p' + i).textContent = x; });
 }
+const nombreDe = (ruta) => ruta.split(/[\\/]/).filter(Boolean).pop();
 function pintarFin(z) {
   const r = S.fin, f = fuente(), por = r.porTipo, mal = r.errores.length;
   const dia = diafragma('img/zorro.webp', 'zorro');
@@ -400,10 +408,10 @@ function pintarFin(z) {
     r.cancelado && h('p', { class: 'suave' }, t('Lo que alcanzó a copiarse quedó guardado. Lo demás sigue en el dispositivo.')),
     r.expulsado && h('p', {}, t('Dispositivo extraído. Ya puedes desconectarlo.')),
     r.expulsado === false && h('p', { class: 'suave' }, t('No se pudo extraer el dispositivo. Usa el botón Extraer antes de desconectarlo.')),
-    h('dl', { class: 'datos' }, [[t('Fotos'), por.img], [t('RAW'), por.raw], [t('Videos'), por.video], [t('Ya estaban'), r.repetidos]].filter(([, n]) => n).flatMap(([a, n]) => [h('dt', {}, a), h('dd', {}, num(n))]),
+    h('dl', { class: 'datos' }, r.carpetas.length > 0 && [h('dt', {}, t('Carpeta')), h('dd', { title: r.carpetas.join('\n') }, r.carpetas.length > 1 ? cuantos(r.carpetas.length, t('carpeta'), t('carpetas')) : nombreDe(r.carpetas[0]))], [[t('Fotos'), por.img], [t('RAW'), por.raw], [t('Videos'), por.video], [t('Ya estaban'), r.repetidos]].filter(([, n]) => n).flatMap(([a, n]) => [h('dt', {}, a), h('dd', {}, num(n))]),
       h('dt', {}, t('Copiado')), h('dd', {}, t('{0} en {1}', peso(r.bytes), tiempo(r.ms))), E.ajustes.verificar && r.copiados > 0 && [h('dt', {}, t('Verificación')), h('dd', {}, t('Copias idénticas al original'))]),
     mal > 0 && h('ul', { class: 'errores' }, r.errores.slice(0, 50).map((e) => h('li', {}, h('b', {}, e.nombre), e.motivo))))),
-  h('footer', {}, r.carpetas.length > 0 && h('button', { class: 'boton principal', onclick: () => intentar('abrirImportacion', 'ultima') }, t('Abrir carpeta')),
+  h('footer', {}, r.carpetas.length > 0 && h('button', { class: 'boton principal', id: 'verdestino', onclick: () => intentar('abrirDestino') }, icono('carpeta', 18), t('Abrir carpeta')),
     f && !f.propia && !r.expulsado && h('button', { class: 'boton', onclick: () => extraer(f) }, icono('expulsar', 18), t('Extraer dispositivo')),
     h('button', { class: 'boton texto', onclick: () => { S.fin = null; pintarDestino(); } }, t('Volver'))));
   abrirHojas(dia, r.cancelado ? 0.4 : 1);
@@ -413,7 +421,7 @@ function pintarFin(z) {
 let V = null;
 function abrirVisor(id) { V = { l: todasFichas(), foco: document.activeElement }; V.i = V.l.findIndex((g) => g.some((a) => a.id === id)); if (V.i < 0) { V = null; return; } $('#visor').hidden = false; pintarVisor(); }
 // Sin esto el video seguiría abierto y el sistema no dejaría extraer la cámara.
-function soltarVideo() { const v = $('#visor video'); if (v) { v.pause(); v.onerror = null; v.removeAttribute('src'); v.load(); } }
+function soltarVideo() { Z = null; const v = $('#visor video'); if (v) { v.pause(); v.onerror = null; v.removeAttribute('src'); v.load(); } }
 function cerrarVisor() { soltarVideo(); const f = V?.foco; V = null; $('#visor').hidden = true; $('#visor').replaceChildren(); f?.isConnected && f.focus(); }
 function mover(n) { const i = V.i + n; if (i >= 0 && i < V.l.length) { V.i = i; pintarVisor(); } }
 function pintarVisor() {
@@ -427,6 +435,7 @@ function pintarVisor() {
     h('div', { class: 'escena' }, m, h('button', { class: 'lado previo', 'aria-label': t('Anterior'), hidden: V.i === 0, onclick: () => mover(-1) }, icono('izq', 28)), h('button', { class: 'lado proximo', 'aria-label': t('Siguiente'), hidden: V.i === V.l.length - 1, onclick: () => mover(1) }, icono('der', 28))),
     h('div', { class: 'ficha' }, h('div', {}, h('h2', {}, g.length > 1 ? `${a.nombre.replace(/\.[^.]+$/, '')} (RAW + JPG)` : a.nombre), h('p', { class: 'suave' }, t('{0} de {1}', num(V.i + 1), num(V.l.length)))), lista,
       h('div', { class: 'acciones' }, sel, h('button', { class: 'boton', onclick: () => intentar('abrir', a.id) }, t('Abrir con tu programa')), h('button', { class: 'boton', onclick: () => intentar('mostrar', a.id) }, t('Mostrar en su carpeta')), h('button', { class: 'boton', onclick: cerrarVisor }, t('Cerrar')))));
+  if (a.tipo !== 'video') m.addEventListener('load', () => { if (m.isConnected) prepararZoom(m.parentElement, m); }, { once: true });
   rotular(); sel.focus();
   synccam.datos(a.id).then((r) => {
     if (!r.ok || V?.l[V.i] !== g) return;
@@ -439,6 +448,7 @@ function rotular() { const si = marcada(V.l[V.i]), b = $('#vsel'); b.textContent
 /* ---------- Historial ---------- */
 function pintarHistorial(c) {
   c.replaceChildren(h('div', { class: 'pagina' }, h('h1', {}, t('Importaciones')),
+    S.progreso && h('div', { class: 'registro' }, h('div', {}, h('b', {}, t('Copiando ahora')), h('p', { class: 'suave corta' }, S.progreso.carpeta || t('Preparando'))), h('button', { class: 'boton', disabled: !S.progreso.carpeta, onclick: () => intentar('abrirDestino') }, icono('carpeta', 18), t('Abrir carpeta'))),
     E.importaciones.length ? E.importaciones.map((i) => h('div', { class: 'registro', 'data-importacion': i.id }, h('div', {}, h('b', { class: 'corta' }, i.carpetas[0].split(/[\\/]/).pop()), h('p', { class: 'suave corta', title: i.carpetas[0] }, i.carpetas[0]),
       h('p', { class: 'suave' }, `${i.dispositivo}, ${new Date(i.fecha).toLocaleString(I.region(), { dateStyle: 'medium', timeStyle: 'short' })}`),
       h('p', {}, `${cuantos(i.copiados, t('archivo copiado'), t('archivos copiados'))} (${peso(i.bytes)})${i.repetidos ? t(', {0} ya estaban', num(i.repetidos)) : ''}${i.errores ? t(', {0} con problemas', num(i.errores)) : ''}`)),
@@ -451,6 +461,19 @@ function pintarHistorial(c) {
 const FICHAS = ['{AAAA}', '{evento}', '{dispositivo}', '{modelo}'];
 const verFormato = (p) => FICHAS.reduce((s, k) => s.replaceAll(k, t(k)), p);
 const guardarFormato = (p) => FICHAS.reduce((s, k) => s.replaceAll(I.EN[k], k), p.trim()) || N.FORMATOS[0].plantilla;
+// Dibuja en chico cómo se llena la carpeta con ese estilo.
+function muestraEstilo(aj, ctx) {
+  const filas = [], vistos = new Set(), partes = N.carpeta(aj.formato, ctx);
+  const fila = (n, x, que, ic = 'carpeta') => filas.push(h('li', { style: `--n:${n}`, class: que && 'final' }, icono(ic, 16), h('span', { class: 'corta' }, x), que && ic === 'carpeta' && h('span', {}, que)));
+  partes.forEach((p, i) => fila(i, p));
+  const tipos = [[aj.subVideos, 'videos', t('Videos'), 'video'], [aj.subImg, 'img', 'JPG', 'foto'], [aj.subRaw, 'img/raw', 'RAW', 'foto']];
+  for (const [s, r, que, ic] of tipos) {
+    const sub = N.subcarpeta(s, r);
+    if (!sub.length) fila(partes.length, ic === 'video' ? t('Videos sueltos') : que === 'JPG' ? t('Fotos sueltas') : t('RAW sueltos'), true, ic);
+    sub.forEach((x, i) => { const k = sub.slice(0, i + 1).join('/'), fin = i === sub.length - 1; if (!fin && vistos.has(k)) return; vistos.add(k); fila(partes.length + i, x, fin && que); });
+  }
+  return h('ul', { class: 'arbol' }, filas);
+}
 function pintarAjustes(c) {
   const A = E.ajustes, arriba = c.querySelector('.pagina')?.scrollTop || 0, foco = document.activeElement?.id;
   const ctx = { ...contexto(fuente()), dispositivo: fuente()?.nombre || t('Sony de viaje'), modelo: 'ILCE-7M4', evento: S.evento || t('Playa') };
@@ -462,7 +485,10 @@ function pintarAjustes(c) {
   const pieza = (ficha, n) => h('button', { class: 'boton', onclick: () => { const p = campo.selectionStart ?? campo.value.length; campo.setRangeText(ficha, p, campo.selectionEnd ?? p, 'end'); campo.dispatchEvent(new Event('input')); ajustar({ formato: guardarFormato(campo.value) }); campo.focus(); } }, n);
   const sub = (k, x) => h('label', {}, h('span', {}, x), h('input', { class: 'campo', id: 's-' + k, value: A[k], spellcheck: 'false', onchange: (e) => ajustar({ [k]: e.target.value.trim() || { subVideos: 'videos', subImg: 'img', subRaw: 'img/raw' }[k] }) }));
   c.replaceChildren(h('div', { class: 'pagina' }, h('h1', {}, t('Ajustes')),
-    h('section', { class: 'seccion', style: 'box-shadow:none;padding-top:0' }, h('h2', {}, t('Nombre de la carpeta')),
+    h('section', { class: 'seccion', style: 'box-shadow:none;padding-top:0;max-width:860px' }, h('h2', {}, t('Estilo de carpetas')),
+      h('p', { class: 'suave' }, N.estiloDe(A) ? t('Elige cómo se llama la carpeta y cómo se llena. Abajo puedes cambiar cada parte.') : t('Estás usando tu propia combinación. Elige un estilo para reemplazarla.')),
+      h('div', { class: 'estilos' }, N.ESTILOS.map((e) => h('label', { class: 'estilo' }, h('span', { class: 'titulo' }, h('input', { type: 'radio', name: 'estilo', id: 'e-' + e.id, checked: N.estiloDe(A) === e, onchange: () => ajustar({ ...e.aj }) }), h('b', {}, t(e.nombre))), muestraEstilo(e.aj, ctx), h('small', {}, t(e.nota)))))),
+    h('section', { class: 'seccion' }, h('h2', {}, t('Nombre de la carpeta')),
       h('div', { class: 'formatos' }, N.FORMATOS.map((f) => h('label', {}, h('input', { type: 'radio', name: 'fmt', id: 'f-' + f.id, checked: f.plantilla === A.formato, onchange: () => ajustar({ formato: f.plantilla }) }), h('span', { class: 'corta' }, h('b', { class: 'corta' }, N.carpeta(f.plantilla, ctx).join(SEP())), h('small', {}, t(f.nombre)))))),
       h('div', { class: 'campos' }, h('h3', {}, propio ? t('Tu formato, en uso') : t('O arma el tuyo')), campo,
         h('div', { class: 'piezas' }, [[t('{AAAA}'), t('Año')], ['{MM}', t('Mes')], ['{DD}', t('Día')], ['{HH}', t('Hora')], [t('{evento}'), t('Evento')], [t('{dispositivo}'), t('Dispositivo')], [t('{modelo}'), t('Modelo')], ['/', t('Subcarpeta')]].map((p) => pieza(...p))),
@@ -471,7 +497,7 @@ function pintarAjustes(c) {
       si('agruparPares', t('Juntar RAW y JPG de la misma toma'), t('Se ven como una sola foto y se seleccionan a la vez.')),
       lista('orden', t('Orden'), [['nuevas', t('Primero lo más nuevo')], ['antiguas', t('Primero lo más antiguo')]]),
       lista('alLeer', t('Al leer un dispositivo'), [['nuevos', t('Seleccionar lo que falta importar')], ['nada', t('No seleccionar nada')]]))),
-    h('section', { class: 'seccion' }, h('h2', {}, t('Dónde va cada cosa')), h('div', { class: 'tres' }, sub('subVideos', t('Videos')), sub('subImg', t('Fotos')), sub('subRaw', t('RAW'))),
+    h('section', { class: 'seccion' }, h('h2', {}, t('Dónde va cada cosa')), h('div', { class: 'tres' }, sub('subVideos', t('Videos')), sub('subImg', t('Fotos')), sub('subRaw', t('RAW'))), h('p', { class: 'suave' }, t('Escribe un punto para dejar los archivos sueltos en la carpeta principal.')),
       h('div', {}, lista('fechaCarpeta', t('Fecha de la carpeta'), [['importacion', t('El día en que importas')], ['captura', t('El día en que se tomó cada foto')]]),
         lista('nombreArchivo', t('Nombre de los archivos'), N.ARCHIVOS.map((x) => [x.plantilla, N.archivo(x.plantilla, ctx, 'DSC01234.ARW')])),
         si('omitirProxies', t('Ocultar los proxies de video'), t('Son las copias livianas que algunas Sony guardan junto a cada clip.')))),
@@ -533,12 +559,17 @@ synccam.en('estado', (e) => {
   if (!f && !S.progreso && !S.fin) { S.fuente = null; if (V) cerrarVisor(); if (e.fuentes[0] && !e.fuentes[0].ausente && S.vista === 'fuente') return abrirFuente(e.fuentes[0].id); }
   else if (f && !f.ausente && S.datos.has(f.id) && S.datos.get(f.id).firma !== firma(f) && !S.progreso) return abrirFuente(f.id);
   pintarLateral(); pintarDestino();
+  if ($('#extraer')) $('#extraer').disabled = e.trabajando === S.fuente;
   const g = antes.fuentes.find((x) => x.id === f?.id);
   if (S.vista !== 'fuente' || !f || g?.nombre !== f.nombre || ['agruparPares', 'orden'].some((k) => antes.ajustes[k] !== e.ajustes[k])) pintarCentro();
 });
 synccam.en('enfocar', (id) => { if (!S.progreso && E?.fuentes.some((f) => f.id === id)) abrirFuente(id); });
 synccam.en('escaneo', ({ id, n }) => { const d = S.datos.get(id); if (d?.leyendo != null) { d.leyendo = n; const p = $('#leyendo'); if (S.fuente === id && p) p.textContent = t('{0} encontrados', num(n)); } });
-synccam.en('progreso', (p) => { S.progreso = p; if (p) S.fin = null; if (S.vista === 'fuente') pintarDestino(); });
+synccam.en('progreso', (p) => {
+  const cambio = !p !== !S.progreso || p?.carpeta !== S.progreso?.carpeta;
+  S.progreso = p; if (p) S.fin = null;
+  if (S.vista === 'fuente') pintarDestino(); else if (S.vista === 'historial' && cambio) pintarCentro();
+});
 synccam.en('fin', (r) => {
   S.progreso = null; S.enVista = null; S.fin = r;
   if (E.ajustes.sonido && !r.cancelado) sonar(r.errores.length === 0);

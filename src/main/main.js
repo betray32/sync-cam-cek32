@@ -129,7 +129,7 @@ function iniciar() {
       const r = await importar({
         fuente: f, archivos: lista, ajustes, evento, dispositivo: f.nombre, almacen, senal: ctrl.signal, protegidas,
         leerDatos: (ruta, a) => minis.fechaYModelo(ruta, a),
-        avance: (e) => { enviar('progreso', { ...e, fuente: id }); ventana?.setProgressBar(e.bytesTotal ? e.bytes / e.bytesTotal : 0); },
+        avance: (e) => { trabajo.carpeta = e.carpeta; enviar('progreso', { ...e, fuente: id }); ventana?.setProgressBar(e.bytesTotal ? e.bytes / e.bytesTotal : 0); },
       });
       if (r.carpetas.length) {
         almacen.importaciones.unshift({ id: crypto.randomUUID(), dispositivo: f.nombre, evento, ...r, errores: r.errores.length });
@@ -137,7 +137,7 @@ function iniciar() {
       almacen.guardarHistorial();
       for (const a of lista) a.importado = await almacen.importado(a);
       const limpio = !r.cancelado && !r.errores.length;
-      if (limpio && ajustes.abrirAlTerminar && r.carpetas[0]) shell.openPath(r.carpetas[0]);
+      if (limpio && ajustes.abrirAlTerminar && r.carpetas[0]) abrirCarpetas(r.carpetas).catch(() => {});
       if (limpio && ajustes.expulsarAlTerminar && f.letras?.length) r.expulsado = (await dispositivos.expulsar(f)).ok;
       if (!ventana?.isFocused() && !r.cancelado) {
         avisar(r.errores.length ? t('La importación terminó con problemas') : t('Importación lista'), t('{0} archivos copiados desde {1}.', r.copiados, f.nombre), () => mostrar(id));
@@ -155,6 +155,13 @@ function iniciar() {
       refrescar();
       dispositivos.medirEspacio().then(refrescar);
     }
+  }
+
+  // Con varias carpetas (una por día) se muestran todas, no solo la primera.
+  async function abrirCarpetas(l) {
+    const c = (l || []).find((x) => fs.existsSync(x));
+    if (c && l.length > 1) return shell.showItemInFolder(c);
+    if (!c || await shell.openPath(c)) throw new Error(t('La carpeta ya no está en su lugar o su disco no está conectado.'));
   }
 
   async function importarSolo(id) {
@@ -296,7 +303,13 @@ function iniciar() {
     h('expulsar', (id) => { if (trabajo?.fuente === id) throw new Error(t('Espera a que termine la importación.')); return dispositivos.expulsar(buscar(id)); });
     h('abrirImportacion', async (id) => {
       const i = almacen.importaciones.find((x) => x.id === id) || (id === 'ultima' && almacen.importaciones[0]);
-      if (!i || await shell.openPath(i.carpetas[0])) throw new Error(t('La carpeta ya no está en su lugar o su disco no está conectado.'));
+      await abrirCarpetas(i?.carpetas);
+    });
+    h('abrirDestino', () => abrirCarpetas(trabajo ? [trabajo.carpeta].filter(Boolean) : almacen.importaciones[0]?.carpetas));
+    h('mostrarCopia', (id) => {
+      const r = almacen.copiados.get(Almacen.clave(archivos.get(id)));
+      if (!r || !path.isAbsolute(r) || !fs.existsSync(r)) throw new Error(t('No encontré la copia. Puede que la hayas movido o que su disco no esté conectado.'));
+      shell.showItemInFolder(r);
     });
   }
 

@@ -12,7 +12,7 @@ test('todo texto tiene traducción al inglés', () => {
   const usados = [...codigo.matchAll(/\bt\('([^']+)'/g)].map((m) => m[1]);
   usados.push(...[...codigo.matchAll(/, n: '([^']+)'/g)].map((m) => m[1]));
   assert.ok(usados.length > 120, `solo ${usados.length} textos`);
-  assert.deepEqual([...new Set([...usados, ...N.FORMATOS.map((f) => f.nombre)].filter((k) => !(k in EN)))], []);
+  assert.deepEqual([...new Set([...usados, ...N.FORMATOS.map((f) => f.nombre), ...N.ORDENES.map((o) => o.nombre), ...N.ESTILOS.flatMap((e) => [e.nombre, e.nota])].filter((k) => !(k in EN)))], []);
 });
 test('los marcadores coinciden entre idiomas', () => {
   const m = (s) => (s.match(/\{\d\}/g) || []).sort().join();
@@ -30,6 +30,6 @@ test('cambia de idioma', () => {
 test('ningún texto conocido quedó fuera de t()', () => {
   const app = fs.readFileSync(path.join(src, 'renderer/app.js'), 'utf8').split('\n').filter((l) => !l.startsWith('const NOMBRE_USO')).join('\n').replace(/class: '[^']*'/g, '');
   assert.ok(!/class: t\(/.test(app));
-  const fuera = Object.keys(EN).filter((k) => !k.startsWith('{')).filter((k) => !['Todo', 'video', 'videos', 'unidad', 'foto', 'fotos'].includes(k)).filter((k) => app.replaceAll(`t('${k}'`, '').includes(`'${k}'`));
+  const fuera = Object.keys(EN).filter((k) => !k.startsWith('{')).filter((k) => !['Todo', 'video', 'videos', 'unidad', 'foto', 'fotos', 'carpeta', 'RAW'].includes(k)).filter((k) => app.replaceAll(`t('${k}'`, '').includes(`'${k}'`));
   assert.deepEqual(fuera, []);
 });

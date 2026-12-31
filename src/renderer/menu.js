@@ -55,6 +55,7 @@ function menuFoto(g) {
     !V && { texto: a.tipo === 'video' ? t('Reproducir') : t('Ver en grande'), icono: a.tipo === 'video' ? 'video' : 'foto', atajo: 'Enter', hacer: () => abrirVisor(a.id) },
     { texto: t('Abrir con tu programa'), icono: 'abrir', hacer: () => intentar('abrir', a.id) },
     !mtp && { texto: t('Mostrar en su carpeta'), icono: 'carpeta', hacer: () => intentar('mostrar', a.id) },
+    a.importado && { texto: t('Mostrar la copia en el computador'), icono: 'disco', hacer: () => intentar('mostrarCopia', a.id) },
     null,
     varios && { texto: t('Importar solo este'), icono: 'bajar', apagado: !!E.trabajando, hacer: () => { if (V) cerrarVisor(); empezar(N.filtrarPares(g, E.ajustes.pares)); } },
     { texto: t('Importar {0}', cuantos(n, t('archivo'), t('archivos'))), icono: 'bajar', apagado: !!E.trabajando, hacer: () => { if (V) cerrarVisor(); empezar(N.filtrarPares(l, E.ajustes.pares)); } },

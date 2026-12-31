@@ -75,13 +75,16 @@ async function importar({ fuente, archivos, ajustes, evento, dispositivo, almace
   const avisar = (() => { let ult = 0; return (ya) => { const n = Date.now(); if (ya || n - ult > 100) { ult = n; avance?.({ ...estado, ms: n - inicio }); } }; })();
   avisar(true);
 
+  // Lo que ya está copiado en ese destino no vuelve a ocupar espacio.
+  const yaEsta = (a, raiz) => { const r = almacen?.copiados.get(Almacen.clave(a)); return !!r && path.isAbsolute(r) && dentroDe(r, raiz) && fs.existsSync(r); };
   for (const raiz of [ajustes.raiz, ajustes.respaldo].filter(Boolean)) {
     try { await fsp.mkdir(raiz, { recursive: true }); } catch (e) {
       // mkdir sobre la raíz de una unidad existente puede fallar con EPERM
       if (!fs.existsSync(raiz)) throw new Error(t('No se puede usar {0}. Revisa que el disco esté conectado.', raiz));
     }
     const d = await fsp.statfs(raiz);
-    if (d.bavail * d.bsize < total) throw new Error(t('No hay espacio suficiente en {0}. Libera espacio o elige otro destino.', raiz));
+    const libre = d.bavail * d.bsize;
+    if (libre < total && libre < lista.reduce((s, a) => s + (raiz === ajustes.raiz && yaEsta(a, raiz) ? 0 : a.tamano), 0)) throw new Error(t('No hay espacio suficiente en {0}. Libera espacio o elige otro destino.', raiz));
   }
 
   const plantilla = ajustes.formato + ajustes.nombreArchivo;
@@ -108,6 +111,7 @@ async function importar({ fuente, archivos, ajustes, evento, dispositivo, almace
       const rel = path.join(...subs[a.tipo], N.archivo(ajustes.nombreArchivo, { ...ctx, fecha: tomada }, a.nombre));
       const base = path.join(ajustes.raiz, ...partes);
       const tamano = (await fsp.stat(local)).size;
+      if (estado.carpeta !== base) { await fsp.mkdir(base, { recursive: true }); estado.carpeta = base; avisar(true); }
       const op = { tamano, fecha: a.fecha, verificar: ajustes.verificar, senal };
       const r = await copiar(local, path.join(base, rel), { ...op, bytes: (n) => { estado.bytes += n; avisar(); } });
       if (ajustes.respaldo) await copiar(r.ruta, path.join(ajustes.respaldo, ...partes, path.dirname(rel), path.basename(r.ruta)), op);

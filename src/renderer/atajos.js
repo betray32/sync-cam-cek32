@@ -24,6 +24,8 @@ function moverFoco(dx, dy) {
   if (sig) { sig.querySelector('.ver').focus({ preventScroll: true }); sig.scrollIntoView({ block: 'nearest' }); }
 }
 
+const hayDestino = () => !V && !!(S.progreso ? S.progreso.carpeta : E.importaciones.length);
+
 const ATAJOS = [
   { g: 'archivos', k: 'Space', n: 'Seleccionar o quitar', si: () => V || fichaEn(), f: () => { if (V) alternar(); else { const x = fichaEn(); marcar(x.fotos, !marcada(x.fotos)); } } },
   { g: 'archivos', k: 'Enter', n: 'Ver en grande', si: fichaEn, f: () => abrirVisor(fichaEn().dataset.id) },
@@ -42,7 +44,11 @@ const ATAJOS = [
   { g: 'vista', k: 'G', n: 'Juntar RAW y JPG', si: enArchivos, f: () => ajustar({ agruparPares: !E.ajustes.agruparPares }) },
   { g: 'vista', k: '+', n: 'Miniaturas más grandes', si: enArchivos, f: () => tamanoMini(30) },
   { g: 'vista', k: '-', n: 'Miniaturas más chicas', si: enArchivos, f: () => tamanoMini(-30) },
+  { g: 'visor', k: '+', n: 'Acercar la foto', si: () => Z, f: () => Z.paso(1.4) },
+  { g: 'visor', k: '-', n: 'Alejar la foto', si: () => Z, f: () => Z.paso(1 / 1.4) },
+  { g: 'visor', k: '0', n: 'Ver la foto entera', si: () => Z, f: () => Z.ajustar() },
   { g: 'equipo', k: 'Mod+Enter', n: 'Importar', si: enArchivos, f: () => empezar() },
+  { g: 'equipo', k: 'C', n: 'Abrir la carpeta de la copia', si: hayDestino, f: () => intentar('abrirDestino') },
   { g: 'equipo', k: 'Mod+E', n: 'Extraer de forma segura', si: hayEquipo, f: () => extraer(fuente()) },
   { g: 'equipo', k: 'F5', n: 'Leer de nuevo', si: hayEquipo, f: () => abrirFuente(S.fuente, true) },
   { g: 'equipo', k: 'D', n: 'Detalles del equipo', si: hayEquipo, f: () => { if (fuente().clase !== 'mtp' && !fuente().ausente) ir(S.vista === 'equipo' ? 'fuente' : 'equipo'); } },
@@ -105,5 +111,5 @@ function seccionAtajos() {
     const f = h('li', {}, h('span', {}, t(a.n)), h('kbd', {}, combo(teclaDe(a)))); f.onmouseenter = () => encender(a, true); f.onmouseleave = () => encender(a, false); return f;
   })));
   return h('section', { class: 'seccion atajos', id: 'atajos' }, h('h2', {}, t('Atajos de teclado')), mapa, leyenda,
-    h('div', { class: 'grupos' }, grupo('archivos', t('Archivos')), grupo('vista', t('Vista')), grupo('equipo', t('Equipo y app'))));
+    h('div', { class: 'grupos' }, grupo('archivos', t('Archivos')), grupo('vista', t('Vista')), grupo('visor', t('Foto abierta')), grupo('equipo', t('Equipo y app'))));
 }
