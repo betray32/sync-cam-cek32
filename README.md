@@ -8,7 +8,7 @@
 
 ![Windows 10 and 11](https://img.shields.io/badge/Windows-10%20%7C%2011-7c5cd6?style=flat-square)
 ![macOS beta](https://img.shields.io/badge/macOS-beta-7c5cd6?style=flat-square)
-![Version 1.3.1](https://img.shields.io/badge/version-1.3.1-35f0e0?style=flat-square)
+![Version 1.4.0](https://img.shields.io/badge/version-1.4.0-35f0e0?style=flat-square)
 ![English and Spanish](https://img.shields.io/badge/languages-English%20%7C%20Espa%C3%B1ol-ff7a72?style=flat-square)
 ![Proprietary license](https://img.shields.io/badge/license-proprietary-32286b?style=flat-square)
 
@@ -33,7 +33,7 @@ D:\
 **Made for real cameras**
 - Two memory cards appear as one camera. SyncCam works out which one holds photos and which one holds videos, and shows them together or separately. Cameras with a single card work just as well.
 - Works with Mass Storage and MTP connections, card readers, USB sticks, SSDs and any folder.
-- Eject button to unplug safely.
+- Eject button to unplug safely: a camera lets go of all its cards at once, and the shutter opens when you can unplug it.
 
 **Meet your gear**
 - A details page draws your camera and opens its lens to the aperture you use most. Hover over the chart and the blades follow.

@@ -28,7 +28,7 @@ function agrupar(grupos) {
     const utiles = us.length > 1 || interna ? us.filter((u) => !esServicio(u)) : us;
     const etiqueta = utiles.length === 1 && !/^(untitled|sin t[ií]tulo|no name)$/i.test(utiles[0].nombre) ? utiles[0].nombre : '';
     salida.set(id, {
-      clase: camara ? 'camara' : 'disco', letras: us.map((u) => u.letra), extraible: us[0].tipo === 2,
+      clase: camara ? 'camara' : 'disco', letras: us.map((u) => u.letra), extraible: us[0].tipo === 2, pnp: us[0].pnp || '',
       nombre: etiqueta || (camara ? 'Cámara' : us[0].tipo === 2 ? 'Memoria USB' : 'Disco externo'),
       tarjetas: utiles.map((u, i) => ({
         id: u.letra, raiz: raiz(u), letra: u.letra,
@@ -40,7 +40,7 @@ function agrupar(grupos) {
 }
 
 class Dispositivos extends EventEmitter {
-  constructor() { super(); this.unidades = []; this.fuentes = new Map(); this.iniciales = null; }
+  constructor() { super(); this.unidades = []; this.fuentes = new Map(); this.iniciales = null; this.soltando = new Map(); }
 
   iniciar() { this.detener = sistema.vigilar((d) => this.recibir(d)); }
   detener() {}
@@ -85,7 +85,9 @@ class Dispositivos extends EventEmitter {
 
   async expulsar(f) {
     if (!f.letras?.length) return { ok: true, manual: true };
-    return { ok: await sistema.expulsar(f.letras, f.extraible) };
+    // Pedirlo dos veces espera la misma respuesta.
+    if (!this.soltando.has(f.id)) this.soltando.set(f.id, sistema.expulsar(f.letras, f).finally(() => this.soltando.delete(f.id)));
+    return { ok: await this.soltando.get(f.id) };
   }
   velocidad(archivo) { return sistema.velocidad(archivo); }
 }

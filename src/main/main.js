@@ -128,6 +128,7 @@ function iniciar() {
     if (trabajo) throw new Error(t('Ya hay una importación en curso.'));
     const f = buscar(id);
     if (!f) throw new Error(t('El dispositivo ya no está conectado.'));
+    if (dispositivos.soltando.has(id)) throw new Error(t('{0} se está soltando.', f.nombre));
     const ajustes = structuredClone(almacen.ajustes);
     if (!ajustes.raiz) throw new Error(t('Elige primero la unidad de destino.'));
     if (ajustes.respaldo && path.resolve(ajustes.respaldo).toLowerCase() === path.resolve(ajustes.raiz).toLowerCase()) throw new Error(t('La segunda copia debe ir a una carpeta distinta del destino.'));
@@ -313,7 +314,7 @@ function iniciar() {
     h('salir', () => { setImmediate(() => app.quit()); });
     h('cambiarIdioma', (i) => { almacen.guardarAjustes({ idioma: i === 'es' ? 'es' : 'en' }); I.usar(i); pintarBandeja(); pintarMenu(); setImmediate(() => ventana.webContents.reload()); });
     h('cancelar', () => trabajo?.ctrl.abort());
-    h('expulsar', (id) => { if (trabajo?.fuente === id) throw new Error(t('Espera a que termine la importación.')); return dispositivos.expulsar(buscar(id)); });
+    h('expulsar', (id) => { if (trabajo?.fuente === id) throw new Error(t('Espera a que termine la importación.')); const f = buscar(id); if (!f) throw new Error(t('El dispositivo ya no está conectado.')); return dispositivos.expulsar(f); });
     h('abrirImportacion', async (id) => {
       const i = almacen.importaciones.find((x) => x.id === id) || (id === 'ultima' && almacen.importaciones[0]);
       await abrirCarpetas(i?.carpetas);

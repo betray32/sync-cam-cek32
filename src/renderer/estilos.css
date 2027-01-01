@@ -331,3 +331,9 @@ button.icono:disabled { opacity: .35; }
 details.seccion { display: block; } details.seccion > * + * { margin-top: 14px; } details.seccion h3 { font-size: 16px; margin-top: 24px; } details .campos h3 { margin-top: 0; }
 summary { cursor: pointer; padding: 8px 12px; border-radius: 8px; } summary:hover { background: var(--tinta); } summary b { font: 700 17px/1.3 Familjen, sans-serif; } summary small { display: block; color: var(--lila); font-size: 13px; padding-left: 17px; }
 .grupos li { align-items: baseline; }
+
+/* Soltar un equipo */
+.soltar .diafragma { margin-bottom: 14px; } .soltar .diafragma img { width: 200px; margin: 0; transition: opacity .3s; } .soltar h1 + p { margin-top: 8px; } .soltar .acciones { display: flex; gap: 8px; min-height: 48px; }
+.soltar .sello { position: absolute; right: 8px; bottom: 8px; width: 58px; height: 58px; display: grid; place-items: center; border-radius: 50%; background: var(--aqua); color: #10243a; box-shadow: 0 0 0 6px var(--noche); scale: 0; } .soltar .sello svg { position: static; stroke-width: 2.6; } .soltar[data-fase=listo] .sello { scale: 1; }
+.fila[data-soltando] { background: var(--lomo); } .fila[data-soltando] small { color: var(--aqua); } .giro { width: 18px; height: 18px; border-radius: 50%; border: 2.5px solid var(--borde); border-top-color: var(--aqua); } .icono:disabled:has(.giro) { opacity: 1; }
+@media (prefers-reduced-motion: no-preference) { .giro { animation: gira .9s linear infinite; } .soltar[data-fase=soltando] .diafragma svg:first-of-type { animation: gira 5s linear infinite; } .soltar .sello { transition: scale .45s .25s cubic-bezier(.3, 1.6, .5, 1); } .soltar h1, .soltar p { animation: sube .25s ease-out; } }

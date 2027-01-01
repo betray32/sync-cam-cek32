@@ -39,24 +39,32 @@ while(Get-Process -Id $padre){
   try{ $null=$q.WaitForNextEvent(); $rapido=16 }catch{ if($r.ElapsedMilliseconds -lt 1000){ Start-Sleep 2 } }
 }`;
 
+// Una cámara o un disco USB se sueltan completos, con todas sus tarjetas a la vez: se sube
+// desde el disco hasta el aparato USB que lo contiene. Un lector de tarjetas no, porque
+// dejaría de funcionar hasta volver a conectarlo: de él solo se expulsa la tarjeta.
+const MARCAS = '054C|04A9|04B0|04CB|04DA|07B4|33A2|1A98|25FB|05CA|1003|2672|2CA3|2E1A';
 const EXPULSAR = `
-$letras=$env:SC_LETRAS -split ','
-if($env:SC_FIJO){
-  Add-Type -Namespace SC -Name Cfg -MemberDefinition '[DllImport("cfgmgr32.dll",CharSet=CharSet.Unicode)]public static extern int CM_Locate_DevNodeW(out uint d,string id,uint f);[DllImport("cfgmgr32.dll")]public static extern int CM_Get_Parent(out uint p,uint d,uint f);[DllImport("cfgmgr32.dll",CharSet=CharSet.Unicode)]public static extern int CM_Request_Device_EjectW(uint d,out int v,System.Text.StringBuilder n,int l,uint f);'
-  $num=(Get-Partition -DriveLetter $letras[0].Substring(0,1)).DiskNumber
-  $id=if($num -ne $null){ (Get-CimInstance Win32_DiskDrive -Filter "Index=$num").PNPDeviceID }
-  if($id){
-    $d=0;$p=0;$v=0
-    if([SC.Cfg]::CM_Locate_DevNodeW([ref]$d,$id,0) -eq 0 -and [SC.Cfg]::CM_Get_Parent([ref]$p,$d,0) -eq 0){
-      foreach($n in 1..3){ if([SC.Cfg]::CM_Request_Device_EjectW($p,[ref]$v,(New-Object Text.StringBuilder 260),260,0) -eq 0 -and $v -eq 0){break}; Start-Sleep -Milliseconds 700 }
-    }
+$letras=$env:SC_LETRAS -split ','; $ocupado=$false; $p=0
+Add-Type -Namespace SC -Name Cfg -MemberDefinition '[DllImport("cfgmgr32.dll",CharSet=CharSet.Unicode)]public static extern int CM_Locate_DevNodeW(out uint d,string id,uint f);[DllImport("cfgmgr32.dll")]public static extern int CM_Get_Parent(out uint p,uint d,uint f);[DllImport("cfgmgr32.dll",CharSet=CharSet.Unicode)]public static extern int CM_Get_Device_IDW(uint d,System.Text.StringBuilder n,int l,uint f);[DllImport("cfgmgr32.dll",CharSet=CharSet.Unicode)]public static extern int CM_Request_Device_EjectW(uint d,out int v,System.Text.StringBuilder n,int l,uint f);'
+$d=0
+if($env:SC_PNP -and [SC.Cfg]::CM_Locate_DevNodeW([ref]$d,$env:SC_PNP,0) -eq 0){
+  $n=$d; $directo=0
+  foreach($i in 1..4){
+    $q=0; if([SC.Cfg]::CM_Get_Parent([ref]$q,$n,0) -ne 0){break}; $n=$q; if($i -eq 1){ $directo=$q }
+    $b=New-Object Text.StringBuilder 260; $null=[SC.Cfg]::CM_Get_Device_IDW($n,$b,260,0); $id=$b.ToString()
+    if($id -match '^USB.VID_([0-9A-F]{4})' -and $id -notmatch '&MI_'){ if($env:SC_FIJO -or $Matches[1] -match '^(${MARCAS})$'){ $p=$n }; break }
   }
-} else {
+  if($p -eq 0 -and $env:SC_FIJO){ $p=$directo }
+}
+if($p -ne 0){
+  $ocupado=$true
+  foreach($i in 1..3){ $v=0; if([SC.Cfg]::CM_Request_Device_EjectW($p,[ref]$v,(New-Object Text.StringBuilder 260),260,0) -eq 0 -and $v -eq 0){ $ocupado=$false; break }; if($i -lt 3){ Start-Sleep -Milliseconds 700 } }
+} elseif(-not $env:SC_FIJO){
   $s=New-Object -ComObject Shell.Application
   foreach($l in $letras){ $s.NameSpace(17).ParseName($l+[char]92).InvokeVerb('Eject') }
 }
 $listo=$false
-foreach($n in 1..12){ Start-Sleep -Milliseconds 500; $listo=-not ($letras | Where-Object { (New-Object IO.DriveInfo $_).IsReady }); if($listo){break} }
+if(-not $ocupado){ foreach($i in 1..24){ $listo=-not ($letras | Where-Object { (New-Object IO.DriveInfo $_).IsReady }); if($listo){break}; Start-Sleep -Milliseconds 250 } }
 @{listo=$listo} | ConvertTo-Json -Compress`;
 
 // Lee sin la memoria intermedia de Windows, para medir el cable y no la RAM.
@@ -79,8 +87,7 @@ function vigilar(recibir) {
 }
 module.exports = {
   vigilar,
-  // Las tarjetas se expulsan una a una (como en el Explorador); un disco USB se
-  // desconecta completo. Windows se niega si algún programa lo está usando.
-  expulsar: async (letras, extraible) => !!(await uno(EXPULSAR, { SC_LETRAS: letras.join(','), SC_FIJO: extraible ? '' : '1' }))?.listo,
+  // Windows se niega si algún programa está usando alguna de sus unidades.
+  expulsar: async (letras, { extraible, pnp } = {}) => !!(await uno(EXPULSAR, { SC_LETRAS: letras.join(','), SC_FIJO: extraible ? '' : '1', SC_PNP: pnp || '' }))?.listo,
   velocidad: (archivo) => uno(VELOCIDAD, { SC_ARCHIVO: archivo }),
 };

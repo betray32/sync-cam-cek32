@@ -107,7 +107,7 @@ function menuEquipo(f) {
     null,
     { texto: t('Leer de nuevo'), icono: 'recargar', apagado: f.ausente, hacer: () => abrirFuente(f.id, true) },
     !f.propia && { texto: t('Cambiar nombre'), icono: 'lapiz', hacer: () => aqui(() => $('#renombrar')?.click()) },
-    f.propia ? { texto: t('Quitar de la lista'), icono: 'x', hacer: () => intentar('quitarFuente', f.id) } : { texto: t('Extraer de forma segura'), icono: 'expulsar', apagado: E.trabajando === f.id, hacer: () => extraer(f) },
+    f.propia ? { texto: t('Quitar de la lista'), icono: 'x', hacer: () => intentar('quitarFuente', f.id) } : { texto: t('Expulsar de forma segura'), icono: 'expulsar', apagado: E.trabajando === f.id, hacer: () => extraer(f) },
   ];
 }
 document.addEventListener('contextmenu', (e) => {

@@ -23,8 +23,8 @@ test('no quedan textos en español sin traducir en la interfaz', () => {
   assert.deepEqual(sueltos, []);
 });
 test('cambia de idioma', () => {
-  usar('es'); assert.equal(t('Extraer {0}', 'X'), 'Extraer X');
-  usar('en'); assert.equal(t('Extraer {0}', 'X'), 'Eject X');
+  usar('es'); assert.equal(t('Expulsar {0}', 'X'), 'Expulsar X');
+  usar('en'); assert.equal(t('Expulsar {0}', 'X'), 'Eject X');
   assert.deepEqual(N.carpeta('{YYYY}-{MM} {event}', { fecha: new Date(2026, 0, 2), evento: 'Beach' }), ['2026-01 Beach']);
 });
 test('ningún texto conocido quedó fuera de t()', () => {
