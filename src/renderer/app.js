@@ -123,7 +123,7 @@ function terminarSoltar() {
   if (mirando && !fuente()) { S.fuente = null; const otra = E.fuentes.find((f) => !f.ausente); if (otra) return abrirFuente(otra.id); }
   pintar();
 }
-const textoSoltar = (s) => s.fase === 'elegir' ? [t('¿Qué quieres sacar?'), t('Si sacas solo la tarjeta, el lector queda listo para otra.')] : s.fase === 'soltando' ? [t('Soltando {0}…', s.nombre), s.lector ? t('No saques la tarjeta todavía.') : t('No desconectes el dispositivo.')]
+const textoSoltar = (s) => s.fase === 'elegir' ? [t('¿Qué quieres sacar?'), t('Si sacas solo la tarjeta, algunos lectores no leen otra hasta que los reconectas.')] : s.fase === 'soltando' ? [t('Soltando {0}…', s.nombre), s.lector ? t('No saques la tarjeta todavía.') : t('No desconectes el dispositivo.')]
   : s.fase === 'listo' ? [t('Listo'), s.manual ? t('No hay nada copiándose. Ya puedes apagar la cámara y desconectarla.') : s.lector ? t('Ya puedes sacar la tarjeta.') : s.camara ? t('Ya puedes apagar y desconectar {0}.', s.nombre) : t('Ya puedes desconectar {0}.', s.nombre)]
     : [t('{0} está en uso', s.nombre), t('Cierra las ventanas y programas que usan sus archivos e inténtalo otra vez.')];
 function pintarSoltar(c) {
@@ -136,7 +136,7 @@ function pintarSoltar(c) {
   const antes = z.dataset.fase; if (antes === s.fase) return;
   z.dataset.fase = s.fase;
   const [titulo, texto] = textoSoltar(s); z.querySelector('h1').textContent = titulo[0].toUpperCase() + titulo.slice(1); z.querySelector('p').textContent = texto;
-  z.querySelector('.acciones').replaceChildren(...(s.fase === 'elegir' ? [h('button', { class: 'boton principal', onclick: () => extraer(fuente(), false) }, icono('expulsar', 18), t('Solo la tarjeta')), h('button', { class: 'boton', onclick: () => extraer(fuente(), true) }, t('El lector completo')), h('button', { class: 'boton texto', onclick: terminarSoltar }, t('Volver'))]
+  z.querySelector('.acciones').replaceChildren(...(s.fase === 'elegir' ? [h('button', { class: 'boton principal', onclick: () => extraer(fuente(), true) }, icono('expulsar', 18), t('El lector completo')), h('button', { class: 'boton', onclick: () => extraer(fuente(), false) }, t('Solo la tarjeta')), h('button', { class: 'boton texto', onclick: terminarSoltar }, t('Volver'))]
     : s.fase === 'ocupado' ? [h('button', { class: 'boton principal', onclick: () => { const f = fuente(); S.soltar = null; if (f) extraer(f, s.completo); else pintar(); } }, t('Intentar otra vez')), h('button', { class: 'boton texto', onclick: terminarSoltar }, t('Volver'))]
     : s.fase === 'listo' ? [h('button', { class: 'boton', onclick: terminarSoltar }, t('Entendido'))] : []));
   if (s.fase !== 'soltando') z.querySelector('.acciones button').focus();
