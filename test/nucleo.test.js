@@ -7,7 +7,7 @@ const N = require('../src/shared/nombres');
 const { importar } = require('../src/main/importador');
 const { escanear } = require('../src/main/escaner');
 const { Almacen, POR_DEFECTO } = require('../src/main/almacen');
-const { claveFisica } = require('../src/main/dispositivos');
+const { claveFisica, esLector, agrupar } = require('../src/main/dispositivos');
 
 const fecha = new Date(2026, 11, 27, 9, 5, 3).getTime();
 const nuevaDir = (t) => { const d = fs.mkdtempSync(path.join(os.tmpdir(), 'synccam-t-')); t.after(() => fs.rmSync(d, { recursive: true, force: true })); return d; };
@@ -109,4 +109,12 @@ test('las ranuras de una misma cámara comparten clave', () => {
   const a = claveFisica({ pnp: 'USBSTOR\\DISK&VEN_SONY&PROD_SD&REV_1.00\\C7A0123&0' });
   assert.equal(a, claveFisica({ pnp: 'USBSTOR\\DISK&VEN_SONY&PROD_MS&REV_1.00\\C7A0123&1' }));
   assert.notEqual(a, claveFisica({ pnp: 'USBSTOR\\DISK&VEN_X\\OTRO&0' }));
+});
+
+test('de un lector se saca la tarjeta; una cámara se suelta entera', () => {
+  const lector = 'USBSTOR\\DISK&VEN_GENERIC-&PROD_MULTI-CARD&REV_1.00\\20120501030900000&0', camara = 'USBSTOR\\DISK&VEN_SONY&PROD_DSC&REV_1.00\\D075&0', sony = 'USBSTOR\\DISK&VEN_SONY&PROD_MRW-G2&REV_1.00\\A1&0', memoria = 'USBSTOR\\DISK&VEN_SONY&PROD_STORAGE_MEDIA&REV_1.00\\B2&0';
+  assert.deepEqual([lector, camara, sony, memoria, 'USBSTOR\\DISK&VEN_SANDISK&PROD_CRUZER_BLADE\\C&0', 'USBSTOR\\DISK&VEN_GENERIC&PROD_FLASH_DISK\\D&0'].map(esLector), [true, false, true, false, false, false]);
+  const ver = (pnp, nombre = '') => agrupar(new Map([['x', [{ letra: 'Q:', raiz: 'Q:\\', tipo: 2, nombre, pnp, total: 64e9, libre: 1 }]]])).get('x');
+  assert.deepEqual([lector, camara, sony, memoria].map((p) => [ver(p).lector, ver(p).entera]), [[true, false], [false, true], [true, false], [false, false]]);
+  assert.equal(ver(lector).nombre, 'Tarjeta de memoria'); assert.equal(ver(lector, 'VIAJE').nombre, 'VIAJE');
 });

@@ -45,20 +45,30 @@ while(Get-Process -Id $padre){
 const MARCAS = '054C|04A9|04B0|04CB|04DA|07B4|33A2|1A98|25FB|05CA|1003|2672|2CA3|2E1A';
 const EXPULSAR = `
 $letras=$env:SC_LETRAS -split ','; $ocupado=$false; $p=0
-Add-Type -Namespace SC -Name Cfg -MemberDefinition '[DllImport("cfgmgr32.dll",CharSet=CharSet.Unicode)]public static extern int CM_Locate_DevNodeW(out uint d,string id,uint f);[DllImport("cfgmgr32.dll")]public static extern int CM_Get_Parent(out uint p,uint d,uint f);[DllImport("cfgmgr32.dll",CharSet=CharSet.Unicode)]public static extern int CM_Get_Device_IDW(uint d,System.Text.StringBuilder n,int l,uint f);[DllImport("cfgmgr32.dll",CharSet=CharSet.Unicode)]public static extern int CM_Request_Device_EjectW(uint d,out int v,System.Text.StringBuilder n,int l,uint f);'
+Add-Type -Namespace SC -Name Cfg -MemberDefinition '[DllImport("cfgmgr32.dll",CharSet=CharSet.Unicode)]public static extern int CM_Locate_DevNodeW(out uint d,string id,uint f);[DllImport("cfgmgr32.dll")]public static extern int CM_Get_Parent(out uint p,uint d,uint f);[DllImport("cfgmgr32.dll",CharSet=CharSet.Unicode)]public static extern int CM_Get_Device_IDW(uint d,System.Text.StringBuilder n,int l,uint f);[DllImport("cfgmgr32.dll",CharSet=CharSet.Unicode)]public static extern int CM_Request_Device_EjectW(uint d,out int v,System.Text.StringBuilder n,int l,uint f);[DllImport("kernel32.dll",CharSet=CharSet.Unicode)]public static extern Microsoft.Win32.SafeHandles.SafeFileHandle CreateFileW(string n,uint a,uint s,IntPtr p,uint c,uint f,IntPtr t);[DllImport("kernel32.dll")]public static extern bool DeviceIoControl(Microsoft.Win32.SafeHandles.SafeFileHandle h,uint c,byte[] i,int n,byte[] o,int m,out int r,IntPtr v);'
 $d=0
 if($env:SC_PNP -and [SC.Cfg]::CM_Locate_DevNodeW([ref]$d,$env:SC_PNP,0) -eq 0){
   $n=$d; $directo=0
   foreach($i in 1..4){
     $q=0; if([SC.Cfg]::CM_Get_Parent([ref]$q,$n,0) -ne 0){break}; $n=$q; if($i -eq 1){ $directo=$q }
     $b=New-Object Text.StringBuilder 260; $null=[SC.Cfg]::CM_Get_Device_IDW($n,$b,260,0); $id=$b.ToString()
-    if($id -match '^USB.VID_([0-9A-F]{4})' -and $id -notmatch '&MI_'){ if($env:SC_FIJO -or $Matches[1] -match '^(${MARCAS})$'){ $p=$n }; break }
+    if($id -match '^USB.VID_([0-9A-F]{4})' -and $id -notmatch '&MI_'){ if($env:SC_FIJO -or $env:SC_ENTERA -and $Matches[1] -match '^(${MARCAS})$'){ $p=$n }; break }
   }
   if($p -eq 0 -and $env:SC_FIJO){ $p=$directo }
 }
 if($p -ne 0){
   $ocupado=$true
   foreach($i in 1..3){ $v=0; if([SC.Cfg]::CM_Request_Device_EjectW($p,[ref]$v,(New-Object Text.StringBuilder 260),260,0) -eq 0 -and $v -eq 0){ $ocupado=$false; break }; if($i -lt 3){ Start-Sleep -Milliseconds 700 } }
+} elseif($env:SC_LECTOR -and -not $env:SC_FIJO){
+  # Cada tarjeta se bloquea antes de sacarla: falla si algo la está usando, y entonces no sale ninguna.
+  $b=[char]92; $hs=@(); $r=0
+  foreach($l in $letras){
+    $h=[SC.Cfg]::CreateFileW("$b$b.$b$l",[uint32]3221225472,3,[IntPtr]::Zero,3,0,[IntPtr]::Zero); $hs+=$h; $mio=$false
+    foreach($i in 1..6){ $mio=-not $h.IsInvalid -and [SC.Cfg]::DeviceIoControl($h,0x90018,$null,0,$null,0,[ref]$r,[IntPtr]::Zero); if($mio){break}; Start-Sleep -Milliseconds 250 }
+    if(-not $mio){ $ocupado=$true; break }
+  }
+  if(-not $ocupado){ foreach($h in $hs){ $null=[SC.Cfg]::DeviceIoControl($h,0x90020,$null,0,$null,0,[ref]$r,[IntPtr]::Zero); $null=[SC.Cfg]::DeviceIoControl($h,0x2D4804,[byte[]]@(0),1,$null,0,[ref]$r,[IntPtr]::Zero); $null=[SC.Cfg]::DeviceIoControl($h,0x2D4808,$null,0,$null,0,[ref]$r,[IntPtr]::Zero) } }
+  $hs | ForEach-Object { $_.Close() }
 } elseif(-not $env:SC_FIJO){
   $s=New-Object -ComObject Shell.Application
   foreach($l in $letras){ $s.NameSpace(17).ParseName($l+[char]92).InvokeVerb('Eject') }
@@ -77,17 +87,18 @@ try{ while($r.ElapsedMilliseconds -lt 2500 -and ($k=$s.Read($b,0,$b.Length)) -gt
 async function uno(guion, env) { let r; await ejecutar(guion, { env, linea: (d) => { r = d; } }).fin; return r; }
 
 function vigilar(recibir) {
-  let detenido = false, proceso;
+  let detenido = false, pronto = false, proceso;
   const iniciar = () => {
     proceso = ejecutar(VIGIA, { linea: recibir });
-    proceso.fin.then(() => { if (!detenido) setTimeout(() => { if (!detenido) iniciar(); }, 5000); });
+    proceso.fin.then(() => { if (!detenido) setTimeout(() => { if (!detenido) iniciar(); }, pronto ? 0 : 5000); pronto = false; });
   };
   iniciar();
-  return () => { detenido = true; proceso.hijo.kill(); };
+  // Sacar una tarjeta no siempre avisa a Windows: así se vuelve a mirar enseguida.
+  return Object.assign(() => { detenido = true; proceso.hijo.kill(); }, { mirar() { pronto = true; proceso.hijo.kill(); } });
 }
 module.exports = {
   vigilar,
   // Windows se niega si algún programa está usando alguna de sus unidades.
-  expulsar: async (letras, { extraible, pnp } = {}) => !!(await uno(EXPULSAR, { SC_LETRAS: letras.join(','), SC_FIJO: extraible ? '' : '1', SC_PNP: pnp || '' }))?.listo,
+  expulsar: async (letras, { extraible, pnp, entera, lector, completo } = {}) => !!(await uno(EXPULSAR, { SC_LETRAS: letras.join(','), SC_FIJO: extraible && !completo ? '' : '1', SC_LECTOR: lector ? '1' : '', SC_PNP: pnp || '', SC_ENTERA: entera ? '1' : '' }))?.listo,
   velocidad: (archivo) => uno(VELOCIDAD, { SC_ARCHIVO: archivo }),
 };

@@ -86,8 +86,8 @@ function pintarLateral() {
     h('div', { class: 'lista' },
       E.fuentes.length ? E.fuentes.map((f) => {
         const activa = S.vista === 'fuente' && f.id === S.fuente;
-        const suelta = soltarA(f), detalle = suelta ? t('Soltando…') : f.ausente ? t('No disponible') : f.tarjetas.length > 1 ? `${f.tarjetas.length} ${f.clase === 'camara' ? t('tarjetas') : t('unidades')}`
-          : f.tarjetas[0]?.letra ? MAC() ? f.tarjetas[0].letra : t('Unidad {0}', f.tarjetas[0].letra) : f.propia ? f.tarjetas[0].raiz : f.clase === 'mtp' ? t('Conexión directa') : t('Sin tarjeta');
+        const suelta = soltarA(f), detalle = suelta ? t('Soltando…') : f.ausente ? t('No disponible') : f.tarjetas.length > 1 ? `${f.tarjetas.length} ${f.clase === 'camara' || f.lector ? t('tarjetas') : t('unidades')}`
+          : f.tarjetas[0]?.letra ? MAC() ? f.tarjetas[0].letra : f.lector ? t('Lector, unidad {0}', f.tarjetas[0].letra) : t('Unidad {0}', f.tarjetas[0].letra) : f.propia ? f.tarjetas[0].raiz : f.clase === 'mtp' ? t('Conexión directa') : t('Sin tarjeta');
         const enlace = activa || (S.vista === 'equipo' && f.id === S.fuente);
         return h('div', { class: 'fila', 'data-activa': enlace, 'data-equipo': f.id, 'data-soltando': suelta },
           h('button', { 'data-foco': f.id, 'aria-current': activa && 'page', onclick: () => abrirFuente(f.id) },
@@ -103,14 +103,15 @@ async function agregar() { const id = await intentar('agregarFuente'); if (id) a
 // Soltar un equipo: el diafragma respira mientras el sistema termina de escribir y se abre cuando ya se puede desconectar.
 const soltarA = (f) => S.soltar?.fase === 'soltando' && S.soltar.id === f.id;
 const mirandoSoltar = () => S.soltar && S.vista === 'fuente' && S.fuente === S.soltar.id;
-async function extraer(f) {
-  if (!f || f.propia || S.soltar?.fase === 'soltando') return;
+async function extraer(f, completo) {
+  if (!f || f.propia || S.soltar?.fase === 'soltando' || (S.soltar?.fase === 'elegir' && S.soltar.id === f.id && completo === undefined)) return;
   if (E.trabajando === f.id) return avisar(t('Espera a que termine la importación.'));
   if (V) cerrarVisor();
-  const s = S.soltar = { id: f.id, nombre: f.nombre === t('Cámara') ? t('la cámara') : f.nombre, camara: f.clase !== 'disco', fase: 'soltando' };
+  const s = S.soltar = { id: f.id, nombre: completo ? t('el lector') : f.lector ? t('la tarjeta') : f.nombre === t('Cámara') ? t('la cámara') : f.nombre, camara: f.clase !== 'disco' && !completo, lector: f.lector && !completo, completo, fase: f.separable && completo === undefined ? 'elegir' : 'soltando' };
   if (S.fuente !== f.id) { S.fuente = f.id; S.tarjeta = null; S.tipo = null; S.nuevas = false; S.fin = null; S.evento = ''; }
   S.vista = 'fuente'; pintar();
-  const [r] = await Promise.all([intentar('expulsar', f.id), new Promise((ok) => setTimeout(ok, 1500))]); // que la animación se alcance a ver
+  if (s.fase === 'elegir') return;
+  const [r] = await Promise.all([intentar('expulsar', f.id, !!completo), new Promise((ok) => setTimeout(ok, 1500))]); // que la animación se alcance a ver
   if (S.soltar !== s) return;
   s.fase = r?.ok ? 'listo' : 'ocupado'; s.manual = r?.manual;
   if (!mirandoSoltar()) { avisar(textoSoltar(s)[0] + '. ' + textoSoltar(s)[1]); return terminarSoltar(); }
@@ -122,8 +123,8 @@ function terminarSoltar() {
   if (mirando && !fuente()) { S.fuente = null; const otra = E.fuentes.find((f) => !f.ausente); if (otra) return abrirFuente(otra.id); }
   pintar();
 }
-const textoSoltar = (s) => s.fase === 'soltando' ? [t('Soltando {0}…', s.nombre), t('No desconectes el dispositivo.')]
-  : s.fase === 'listo' ? [t('Listo'), s.manual ? t('No hay nada copiándose. Ya puedes apagar la cámara y desconectarla.') : s.camara ? t('Ya puedes apagar y desconectar {0}.', s.nombre) : t('Ya puedes desconectar {0}.', s.nombre)]
+const textoSoltar = (s) => s.fase === 'elegir' ? [t('¿Qué quieres sacar?'), t('Si sacas solo la tarjeta, el lector queda listo para otra.')] : s.fase === 'soltando' ? [t('Soltando {0}…', s.nombre), s.lector ? t('No saques la tarjeta todavía.') : t('No desconectes el dispositivo.')]
+  : s.fase === 'listo' ? [t('Listo'), s.manual ? t('No hay nada copiándose. Ya puedes apagar la cámara y desconectarla.') : s.lector ? t('Ya puedes sacar la tarjeta.') : s.camara ? t('Ya puedes apagar y desconectar {0}.', s.nombre) : t('Ya puedes desconectar {0}.', s.nombre)]
     : [t('{0} está en uso', s.nombre), t('Cierra las ventanas y programas que usan sus archivos e inténtalo otra vez.')];
 function pintarSoltar(c) {
   const s = S.soltar; let z = c.querySelector('.soltar');
@@ -135,11 +136,12 @@ function pintarSoltar(c) {
   const antes = z.dataset.fase; if (antes === s.fase) return;
   z.dataset.fase = s.fase;
   const [titulo, texto] = textoSoltar(s); z.querySelector('h1').textContent = titulo[0].toUpperCase() + titulo.slice(1); z.querySelector('p').textContent = texto;
-  z.querySelector('.acciones').replaceChildren(...(s.fase === 'ocupado' ? [h('button', { class: 'boton principal', onclick: () => { const f = fuente(); S.soltar = null; if (f) extraer(f); else pintar(); } }, t('Intentar otra vez')), h('button', { class: 'boton texto', onclick: terminarSoltar }, t('Volver'))]
+  z.querySelector('.acciones').replaceChildren(...(s.fase === 'elegir' ? [h('button', { class: 'boton principal', onclick: () => extraer(fuente(), false) }, icono('expulsar', 18), t('Solo la tarjeta')), h('button', { class: 'boton', onclick: () => extraer(fuente(), true) }, t('El lector completo')), h('button', { class: 'boton texto', onclick: terminarSoltar }, t('Volver'))]
+    : s.fase === 'ocupado' ? [h('button', { class: 'boton principal', onclick: () => { const f = fuente(); S.soltar = null; if (f) extraer(f, s.completo); else pintar(); } }, t('Intentar otra vez')), h('button', { class: 'boton texto', onclick: terminarSoltar }, t('Volver'))]
     : s.fase === 'listo' ? [h('button', { class: 'boton', onclick: terminarSoltar }, t('Entendido'))] : []));
   if (s.fase !== 'soltando') z.querySelector('.acciones button').focus();
-  const quieto = matchMedia('(prefers-reduced-motion: reduce)').matches, t0 = performance.now(), desde = z.abierto ?? 0.3, meta = { listo: 1, ocupado: 0.08 }[s.fase];
-  const hojas = (x) => { z.abierto = x; abrirHojas(z, x); z.querySelector('#avance').setAttribute('stroke-dasharray', s.fase === 'soltando' ? '26 74' : '100 0'); };
+  const quieto = matchMedia('(prefers-reduced-motion: reduce)').matches, t0 = performance.now(), desde = z.abierto ?? 0.3, meta = { listo: 1, ocupado: 0.08, elegir: 0.3 }[s.fase];
+  const hojas = (x) => { z.abierto = x; abrirHojas(z, x); z.querySelector('#avance').setAttribute('stroke-dasharray', { soltando: '26 74', elegir: '0 100' }[s.fase] ?? '100 0'); };
   if (quieto) return hojas(meta ?? 0.4);
   const turno = z.turno = {}; // la animación anterior se detiene aquí
   const paso = (ahora) => {
@@ -150,7 +152,8 @@ function pintarSoltar(c) {
   };
   requestAnimationFrame(paso);
 }
-function ir(vista) { S.vista = vista; pintar(); }
+const dejarElegir = () => { if (S.soltar?.fase === 'elegir') S.soltar = null; }; // ir a otra parte es no elegir
+function ir(vista) { dejarElegir(); S.vista = vista; pintar(); }
 function irAjustes(pestana, fino) { S.pestana = pestana; if (fino) S.fino = true; ir('ajustes'); if (fino) $('#fino').scrollIntoView({ block: 'start' }); }
 const MAC = () => E?.so === 'darwin';
 const SEP = () => (MAC() ? '/' : '\\');
@@ -158,6 +161,7 @@ const SEP = () => (MAC() ? '/' : '\\');
 /* ---------- Fuente ---------- */
 function firma(f) { return f.tarjetas.map((t) => t.id).join('|'); }
 async function abrirFuente(id, forzar) {
+  dejarElegir();
   if (S.fuente !== id) { S.fuente = id; S.tarjeta = null; S.tipo = null; S.nuevas = false; S.fin = null; S.evento = ''; }
   S.vista = 'fuente';
   const f = fuente();
@@ -352,7 +356,7 @@ function pintarDestino() {
   const especial = A.raiz && !(elegida && rutaUnidad(elegida).toLowerCase() === A.raiz.toLowerCase());
   const fmt = N.FORMATOS.some((x) => x.plantilla === A.formato);
   const corta = A.raiz && (/^\/Volumes\/[^/]+/.exec(A.raiz)?.[0] || A.raiz.slice(0, 2));
-  const falta = !A.raiz ? t('Elige una unidad de destino.') : propias.some((l) => mismaUnidad(A.raiz, l)) ? t('{0} es parte de la cámara. Elige otra unidad.', corta) : !elegida && /^([a-z]:|\/Volumes)/i.test(A.raiz) ? t('La unidad {0} no está conectada.', corta) : elegida && elegida.libre < total ? t('Faltan {0} libres en {1}', peso(total - elegida.libre), elegida.letra) : A.respaldo && A.respaldo.toLowerCase() === A.raiz.toLowerCase() ? t('La segunda copia debe ir a una carpeta distinta del destino.') : !l.length ? d.archivos.every((a) => a.importado) ? t('No hay nada nuevo. Selecciona algo si quieres copiarlo otra vez.') : t('Selecciona al menos un archivo.') : null;
+  const falta = !A.raiz ? t('Elige una unidad de destino.') : propias.some((l) => mismaUnidad(A.raiz, l)) ? t('{0} es de la cámara o de una de sus tarjetas. Elige otra unidad.', corta) : !elegida && /^([a-z]:|\/Volumes)/i.test(A.raiz) ? t('La unidad {0} no está conectada.', corta) : elegida && elegida.libre < total ? t('Faltan {0} libres en {1}', peso(total - elegida.libre), elegida.letra) : A.respaldo && A.respaldo.toLowerCase() === A.raiz.toLowerCase() ? t('La segunda copia debe ir a una carpeta distinta del destino.') : !l.length ? d.archivos.every((a) => a.importado) ? t('No hay nada nuevo. Selecciona algo si quieres copiarlo otra vez.') : t('Selecciona al menos un archivo.') : null;
   z.falta = falta; z.vacia = !l.length;
   z.replaceChildren(
     h('div', { class: 'cuerpo' },
@@ -460,13 +464,13 @@ function pintarFin(z) {
   z.replaceChildren(h('div', { class: 'cuerpo' }, h('div', { class: 'progreso' }, dia,
     h('h2', { style: 'font-size:24px' }, r.cancelado ? t('Importación cancelada') : mal ? t('Terminó con problemas') : r.copiados ? t('Tus archivos están listos') : t('Ya tenías todo copiado')),
     r.cancelado && h('p', { class: 'suave' }, t('Lo que alcanzó a copiarse quedó guardado. Lo demás sigue en el dispositivo.')),
-    r.expulsado && h('p', {}, t('Dispositivo expulsado. Ya puedes desconectarlo.')),
+    r.expulsado && h('p', {}, r.lector ? t('Ya puedes sacar la tarjeta.') : t('Dispositivo expulsado. Ya puedes desconectarlo.')),
     r.expulsado === false && h('p', { class: 'suave' }, t('No se pudo expulsar el dispositivo. Usa el botón Expulsar antes de desconectarlo.')),
     h('dl', { class: 'datos' }, r.carpetas.length > 0 && [h('dt', {}, t('Carpeta')), h('dd', { title: r.carpetas.join('\n') }, r.carpetas.length > 1 ? cuantos(r.carpetas.length, t('carpeta'), t('carpetas')) : nombreDe(r.carpetas[0]))], [[t('Fotos'), por.img], [t('RAW'), por.raw], [t('Videos'), por.video], [t('Ya estaban'), r.repetidos]].filter(([, n]) => n).flatMap(([a, n]) => [h('dt', {}, a), h('dd', {}, num(n))]),
       h('dt', {}, t('Copiado')), h('dd', {}, t('{0} en {1}', peso(r.bytes), tiempo(r.ms))), E.ajustes.verificar && r.copiados > 0 && [h('dt', {}, t('Verificación')), h('dd', {}, t('Copias idénticas al original'))]),
     mal > 0 && h('ul', { class: 'errores' }, r.errores.slice(0, 50).map((e) => h('li', {}, h('b', {}, e.nombre), e.motivo))))),
   h('footer', {}, r.carpetas.length > 0 && h('button', { class: 'boton principal', id: 'verdestino', onclick: () => intentar('abrirDestino') }, icono('carpeta', 18), t('Abrir carpeta')),
-    f && !f.propia && !r.expulsado && h('button', { class: 'boton', disabled: soltarA(f), onclick: () => extraer(f) }, icono('expulsar', 18), t('Expulsar dispositivo')),
+    f && !f.propia && !r.expulsado && h('button', { class: 'boton', disabled: soltarA(f), onclick: () => extraer(f) }, icono('expulsar', 18), f.lector ? t('Expulsar tarjeta') : t('Expulsar dispositivo')),
     h('button', { class: 'boton texto', onclick: () => { S.fin = null; pintar(); } }, t('Volver'))));
   abrirHojas(dia, r.cancelado ? 0.4 : 1);
 }
@@ -619,8 +623,8 @@ synccam.en('estado', (e) => {
   for (const id of S.datos.keys()) if (!e.fuentes.some((f) => f.id === id) && !S.progreso) S.datos.delete(id);
   // Mientras se suelta un equipo, que desaparezca de la lista no cambia lo que se ve.
   if (S.soltar?.fase === 'listo' && e.fuentes.some((f) => f.id === S.soltar.id) && !antes.fuentes.some((f) => f.id === S.soltar.id)) { S.soltar = null; return abrirFuente(S.fuente || e.fuentes[0].id, true); }
-  if (mirandoSoltar() && S.soltar.fase !== 'ocupado') { pintarLateral(); pintarDestino(); return; }
-  if (S.soltar?.fase === 'ocupado' && !e.fuentes.some((f) => f.id === S.soltar.id)) S.soltar = null;
+  if (mirandoSoltar() && !['ocupado', 'elegir'].includes(S.soltar.fase)) { pintarLateral(); pintarDestino(); return; }
+  if (['ocupado', 'elegir'].includes(S.soltar?.fase) && !e.fuentes.some((f) => f.id === S.soltar.id)) S.soltar = null;
   const f = fuente();
   if (!f && S.vista === 'equipo') S.vista = 'fuente';
   if (antes.ajustes.omitirProxies !== e.ajustes.omitirProxies) {

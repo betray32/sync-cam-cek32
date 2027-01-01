@@ -42,6 +42,7 @@ function unidad(info, usb, pareceCamara) {
     letra: raiz, raiz, tipo: externa ? 2 : 3, nombre: info.VolumeName || path.posix.basename(raiz), serie: info.VolumeUUID || info.DiskUUID || '',
     pnp: externa ? usb.get(disco) || info.VolumeUUID || disco : disco, total: info.TotalSize,
     libre: info.APFSContainerFree || info.FreeSpace || 0, usb: externa,
+    lector: externa && (info.BusProtocol === 'Secure Digital' || /card|reader|\bCRW\b|MRW-/i.test(info.MediaName || '')),
   };
 }
 

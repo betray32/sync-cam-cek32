@@ -152,7 +152,7 @@ function iniciar() {
       for (const a of lista) a.importado = await almacen.importado(a);
       const limpio = !r.cancelado && !r.errores.length;
       if (limpio && ajustes.abrirAlTerminar && r.carpetas[0]) abrirCarpetas(r.carpetas).catch(() => {});
-      if (limpio && ajustes.expulsarAlTerminar && f.letras?.length) r.expulsado = (await dispositivos.expulsar(f)).ok;
+      if (limpio && ajustes.expulsarAlTerminar && f.letras?.length) { r.expulsado = (await dispositivos.expulsar(f)).ok; r.lector = f.lector; }
       if (!ventana?.isFocused() && !r.cancelado) {
         avisar(r.errores.length ? t('La importación terminó con problemas') : t('Importación lista'), t('{0} archivos copiados desde {1}.', r.copiados, f.nombre), () => mostrar(id));
       }
@@ -314,7 +314,7 @@ function iniciar() {
     h('salir', () => { setImmediate(() => app.quit()); });
     h('cambiarIdioma', (i) => { almacen.guardarAjustes({ idioma: i === 'es' ? 'es' : 'en' }); I.usar(i); pintarBandeja(); pintarMenu(); setImmediate(() => ventana.webContents.reload()); });
     h('cancelar', () => trabajo?.ctrl.abort());
-    h('expulsar', (id) => { if (trabajo?.fuente === id) throw new Error(t('Espera a que termine la importación.')); const f = buscar(id); if (!f) throw new Error(t('El dispositivo ya no está conectado.')); return dispositivos.expulsar(f); });
+    h('expulsar', (id, completo) => { if (trabajo?.fuente === id) throw new Error(t('Espera a que termine la importación.')); const f = buscar(id); if (!f) throw new Error(t('El dispositivo ya no está conectado.')); return dispositivos.expulsar(f, completo === true); });
     h('abrirImportacion', async (id) => {
       const i = almacen.importaciones.find((x) => x.id === id) || (id === 'ultima' && almacen.importaciones[0]);
       await abrirCarpetas(i?.carpetas);
